@@ -133,9 +133,10 @@ export default function App() {
       }),
     [appBasePath]
   );
-  const [summaries, setSummaries] = useState<ProviderReportSummary[]>(
-    providerRegistry.map((adapter) => adapter.seedSummary)
-  );
+  // Only what was really read. The registry's sample figures are never shown here: nobody could tell them from real usage.
+  const [summaries, setSummaries] = useState<ProviderReportSummary[]>([]);
+  // Labels of the providers without readable data; null until the first load is over.
+  const [missingProviders, setMissingProviders] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState<string | null>(null);
   const [refreshSteps, setRefreshSteps] = useState<RefreshProgressStep[]>([]);
@@ -169,9 +170,9 @@ export default function App() {
                 const raw = await response.json();
                 return adapter.transformSnapshot(raw);
               }
-              return adapter.seedSummary;
+              return null;
             } catch {
-              return adapter.seedSummary;
+              return null;
             }
           })
         ),
@@ -181,7 +182,12 @@ export default function App() {
       ]);
 
       if (myCount === loadCounterRef.current) {
-        setSummaries(results);
+        setSummaries(results.filter((summary) => summary !== null));
+        setMissingProviders(
+          providerRegistry
+            .filter((_, index) => results[index] === null)
+            .map((adapter) => adapter.providerLabel)
+        );
         setDistribution(dist);
         setHuggingFaceCandidateSet(hfCandidates);
         setForensicRun(latestForensicRun);
@@ -313,6 +319,8 @@ export default function App() {
     summaries
   ]);
   const reportFreshness = reportFreshnessLabel(summaries);
+  const hasFigures = summaries.length > 0;
+  const notice = missingDataNotice(missingProviders, hasFigures);
 
   return (
     <main className="page-shell">
@@ -371,7 +379,11 @@ export default function App() {
                 </select>
               </label>
             )}
-            <button className="hero__download-btn" onClick={handleDownload}>
+            <button
+              className="hero__download-btn"
+              onClick={handleDownload}
+              disabled={!hasFigures}
+            >
               Download data
             </button>
           </div>
@@ -380,28 +392,37 @@ export default function App() {
           )}
         </div>
       </section>
-      <ProviderComparisonSection summaries={summaries} />
-      <SpendProjectionPanel summaries={summaries} />
-      <LocalModelMigrationPanel
-        summaries={summaries}
-        distribution={distribution}
-        forensicRun={forensicRun}
-        huggingFaceCandidateSet={huggingFaceCandidateSet}
-        workloadScopeId={localModelWorkloadScopeId}
-        onWorkloadScopeChange={setLocalModelWorkloadScopeId}
-      />
-      <LocalInfrastructureSizingPanel
-        summaries={summaries}
-        distribution={distribution}
-        forensicRun={forensicRun}
-        huggingFaceCandidateSet={huggingFaceCandidateSet}
-        selectedBudgetScope={infrastructureBudgetScope}
-        onBudgetScopeChange={setInfrastructureBudgetScope}
-      />
-      <AzureQuotaPanel summaries={summaries} />
-      <div className="report-cards">
-        {summaries.map(renderProviderCard)}
-      </div>
+      {notice && (
+        <p className="missing-data-notice" role="note">
+          {notice}
+        </p>
+      )}
+      {hasFigures && (
+        <>
+          <ProviderComparisonSection summaries={summaries} />
+          <SpendProjectionPanel summaries={summaries} />
+          <LocalModelMigrationPanel
+            summaries={summaries}
+            distribution={distribution}
+            forensicRun={forensicRun}
+            huggingFaceCandidateSet={huggingFaceCandidateSet}
+            workloadScopeId={localModelWorkloadScopeId}
+            onWorkloadScopeChange={setLocalModelWorkloadScopeId}
+          />
+          <LocalInfrastructureSizingPanel
+            summaries={summaries}
+            distribution={distribution}
+            forensicRun={forensicRun}
+            huggingFaceCandidateSet={huggingFaceCandidateSet}
+            selectedBudgetScope={infrastructureBudgetScope}
+            onBudgetScopeChange={setInfrastructureBudgetScope}
+          />
+          <AzureQuotaPanel summaries={summaries} />
+          <div className="report-cards">
+            {summaries.map(renderProviderCard)}
+          </div>
+        </>
+      )}
     </main>
   );
 }
@@ -438,6 +459,15 @@ function RefreshActivityPanel({ steps }: { steps: RefreshProgressStep[] }) {
       </ol>
     </div>
   );
+}
+
+function missingDataNotice(missing: string[] | null, hasFigures: boolean): string | null {
+  if (missing === null) return "Loading usage figures…";
+  if (!hasFigures) {
+    return "Usage figures are not available here: the report data could not be read.";
+  }
+  if (missing.length === 0) return null;
+  return `No usage figures for ${missing.join(", ")}: their report data could not be read. They are not part of any figure below.`;
 }
 
 function reportFreshnessLabel(summaries: ProviderReportSummary[]): string | null {

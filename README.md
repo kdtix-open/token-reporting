@@ -27,7 +27,7 @@ without needing the private Orchestrator at all.
   - **Claude (Anthropic)** — `GET https://api.anthropic.com/v1/organizations/usage_report/messages` (Admin API key)
   - **OpenAI Codex** — `GET https://api.openai.com/v1/organization/usage/completions` (org admin key)
 - Persist the latest report snapshot into `public/data/{provider}/latest-metadata.json` and accumulated history into `public/data/{provider}/accumulated-metadata.json`
-- Dashboard card per registered provider, seeded with representative local fixtures
+- Dashboard card per registered provider with readable report data; without it the page says so and shows no sample figures
 
 ## Quick start
 
