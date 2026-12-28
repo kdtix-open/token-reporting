@@ -1,3 +1,4 @@
+import { reportPeriodDates, reportPeriodDays } from "./reportPeriod";
 import type {
   DailySpend,
   SpendCostSource,
@@ -51,11 +52,51 @@ function trendedAvgOverFutureDays(
   return total / futureDays;
 }
 
+/** One entry for every calendar day of the period; days without a cost count as 0. */
+function fillPeriod(
+  entries: DailySpend[],
+  period: { start: string; end: string }
+): DailySpend[] {
+  const costByDay = new Map<string, number>();
+  for (const { date, costUsd } of entries) {
+    costByDay.set(date, (costByDay.get(date) ?? 0) + costUsd);
+  }
+  // A cost outside the stated period is in the total, so its day is in the period too.
+  const days = [period.start, period.end, ...costByDay.keys()].sort();
+  return reportPeriodDates(days[0], days[days.length - 1]).map((date) => ({
+    date,
+    costUsd: costByDay.get(date) ?? 0
+  }));
+}
+
+/**
+ * `period` is the span that the costs cover. Providers list only days with a
+ * cost, so without it an average would leave out the idle days. When it is left
+ * out, every entry counts as one day.
+ */
 export function buildSpendProjection(
-  dailyBreakdown: DailySpend[],
+  entries: DailySpend[],
   costSource: SpendCostSource,
-  note?: string
+  note?: string,
+  period?: { start: string; end: string }
 ): SpendProjection {
+  if (period && reportPeriodDays(period.start, period.end) === null) {
+    return {
+      windowDays: 0,
+      totalUsd: entries.reduce((sum, entry) => sum + entry.costUsd, 0),
+      dailyAvgUsd: null,
+      projectedMonthlyUsd: null,
+      projectedAnnualUsd: null,
+      trendedMonthlyUsd: null,
+      trendedAnnualUsd: null,
+      trend: "insufficient_data",
+      costSource,
+      note,
+      dailyBreakdown: entries
+    };
+  }
+
+  const dailyBreakdown = period && entries.length > 0 ? fillPeriod(entries, period) : entries;
   const costs = dailyBreakdown.map((d) => d.costUsd);
   const windowDays = costs.length;
   const totalUsd = costs.reduce((s, c) => s + c, 0);

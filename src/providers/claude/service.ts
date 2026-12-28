@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { lastCoveredDay, reportPeriodLabel } from "../../lib/reportPeriod";
 import type { DailySpend } from "../../lib/types";
 import type {
   ClaudeUsageReport,
@@ -161,10 +162,20 @@ export function createClaudeReportSummary(
     }
   }
 
+  const startDay = sorted[0]?.starting_at.slice(0, 10) ?? "";
+  const endDay = sorted.length > 0 ? lastCoveredDay(sorted[sorted.length - 1].ending_at) : "";
+
   // Prefer actual daily costs when available.
   let dailyBreakdown: DailySpend[];
   let costSource: "actual" | "estimated";
-  if (dailyActualCostMap.size > 0) {
+  let costPeriod = { start: startDay, end: endDay };
+  if (costs && dailyActualCostMap.size > 0) {
+    // The cost report has its own period; it need not be that of the usage report.
+    const sortedCosts = [...costs.data].sort((a, b) => a.starting_at.localeCompare(b.starting_at));
+    costPeriod = {
+      start: sortedCosts[0].starting_at.slice(0, 10),
+      end: lastCoveredDay(sortedCosts[sortedCosts.length - 1].ending_at)
+    };
     dailyBreakdown = Array.from(dailyActualCostMap.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, costUsd]) => ({ date, costUsd }));
@@ -182,12 +193,9 @@ export function createClaudeReportSummary(
     costSource,
     costSource === "estimated" && !hasModelData
       ? "Blended claude-3-5-sonnet rate assumed"
-      : undefined
+      : undefined,
+    costPeriod
   );
-
-  const startDay = sorted.length > 0 ? sorted[0].starting_at.slice(0, 10) : "";
-  const endDay =
-    sorted.length > 0 ? sorted[sorted.length - 1].ending_at.slice(0, 10) : "";
 
   // ── Derived enrichment fields ──────────────────────────────────────────────
   const totalInputVolume = inputTokens + cacheReadTokens;
@@ -217,7 +225,7 @@ export function createClaudeReportSummary(
     reportStartDay: startDay,
     reportEndDay: endDay,
     snapshotGeneratedAt,
-    reportAgeLabel: "28-day window",
+    reportAgeLabel: reportPeriodLabel(startDay, endDay),
     comparisonMetric: {
       value: outputTokens,
       label: "output tokens",

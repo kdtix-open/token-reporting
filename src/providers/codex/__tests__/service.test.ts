@@ -85,7 +85,7 @@ describe("createCodexReportSummary", () => {
     expect(summary.inputTokens).toBe(21_000);
     expect(summary.outputTokens).toBe(5_000);
     expect(summary.requestCount).toBe(340);
-    expect(summary.reportAgeLabel).toBe("28-day window");
+    expect(summary.reportAgeLabel).toBe("2-day window");
     expect(summary.comparisonMetric).toEqual({ value: 340, label: "requests", unit: "requests" });
     expect(summary.estimatedCostUsd).toBeCloseTo(
       (21_000 / 1_000_000) * 2.5 + (5_000 / 1_000_000) * 10.0,

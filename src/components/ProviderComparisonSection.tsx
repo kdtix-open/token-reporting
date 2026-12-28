@@ -1,3 +1,4 @@
+import { formatPeriodDays, reportPeriodDays } from "../lib/reportPeriod";
 import type { ProviderReportSummary } from "../lib/types";
 
 interface ProviderComparisonSectionProps {
@@ -8,11 +9,12 @@ interface BarRowProps {
   label: string;
   value: number | null;
   metricLabel: string;
+  period: string;
   maxValue: number;
   color: string;
 }
 
-function BarRow({ label, value, metricLabel, maxValue, color }: BarRowProps) {
+function BarRow({ label, value, metricLabel, period, maxValue, color }: BarRowProps) {
   const pct = value === null || maxValue <= 0 ? 0 : (value / maxValue) * 100;
   const displayValue =
     value === null
@@ -33,10 +35,14 @@ function BarRow({ label, value, metricLabel, maxValue, color }: BarRowProps) {
           role="meter"
           aria-valuenow={value ?? 0}
           aria-valuemax={maxValue}
-          aria-label={`${label}: ${displayValue}`}
+          aria-label={`${label}: ${displayValue}, ${period}`}
         />
       </div>
-      <span className="comparison-row__value">{displayValue}</span>
+      <span className="comparison-row__value">
+        {displayValue}
+        <br />
+        <small>{period}</small>
+      </span>
     </div>
   );
 }
@@ -69,7 +75,7 @@ export function ProviderComparisonSection({
 
   return (
     <section className="comparison-section">
-      <h2 className="comparison-section__title">Activity breakdown · 28-day window</h2>
+      <h2 className="comparison-section__title">Activity breakdown · each provider over its own period</h2>
       <div className="comparison-groups">
         {requestGroup.length > 0 && (
           <div className="comparison-group">
@@ -80,6 +86,7 @@ export function ProviderComparisonSection({
                 label={s.providerLabel}
                 value={s.comparisonMetric.value}
                 metricLabel={s.comparisonMetric.label}
+                period={formatPeriodDays(reportPeriodDays(s.reportStartDay, s.reportEndDay))}
                 maxValue={requestMax}
                 color={PROVIDER_COLORS[s.providerId] ?? "#94a3b8"}
               />
@@ -95,6 +102,7 @@ export function ProviderComparisonSection({
                 label={s.providerLabel}
                 value={s.comparisonMetric.value}
                 metricLabel={s.comparisonMetric.label}
+                period={formatPeriodDays(reportPeriodDays(s.reportStartDay, s.reportEndDay))}
                 maxValue={tokenMax}
                 color={PROVIDER_COLORS[s.providerId] ?? "#94a3b8"}
               />

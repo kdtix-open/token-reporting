@@ -1,7 +1,9 @@
+import { formatPeriodDays, reportPeriodDays } from "../lib/reportPeriod";
 import type { ProviderReportSummary, SpendProjection } from "../lib/types";
 
 interface SpendRow {
   label: string;
+  period: string;
   projection: SpendProjection;
 }
 
@@ -32,18 +34,23 @@ interface SpendProjectionPanelProps {
 export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
   const rows: SpendRow[] = summaries
     .filter((s) => s.spendProjection)
-    .map((s) => ({ label: s.providerLabel, projection: s.spendProjection }));
+    .map((s) => ({
+      label: s.providerLabel,
+      // The costs may cover fewer days than the usage report.
+      period: formatPeriodDays(
+        s.spendProjection.windowDays || reportPeriodDays(s.reportStartDay, s.reportEndDay)
+      ),
+      projection: s.spendProjection
+    }));
 
   if (rows.length === 0) return null;
 
-  const totalMonthly = rows.reduce(
-    (acc, r) => acc + r.projection.projectedMonthlyUsd,
-    0
-  );
-  const totalAnnual = rows.reduce(
-    (acc, r) => acc + r.projection.projectedAnnualUsd,
-    0
-  );
+  const totalMonthly = rows.every((r) => r.projection.projectedMonthlyUsd !== null)
+    ? rows.reduce((acc, r) => acc + (r.projection.projectedMonthlyUsd ?? 0), 0)
+    : null;
+  const totalAnnual = rows.every((r) => r.projection.projectedAnnualUsd !== null)
+    ? rows.reduce((acc, r) => acc + (r.projection.projectedAnnualUsd ?? 0), 0)
+    : null;
   const totalTrendedMonthly = rows.every((r) => r.projection.trendedMonthlyUsd !== null)
     ? rows.reduce((acc, r) => acc + (r.projection.trendedMonthlyUsd ?? 0), 0)
     : null;
@@ -57,14 +64,15 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
         Spend projections
       </h2>
       <p className="spend-panel__subtitle">
-        28-day window · flat = daily avg extrapolated · trended = OLS slope applied
+        Each total covers the provider&apos;s own period · flat = daily avg extrapolated · trended = OLS slope applied
       </p>
       <div className="spend-table-wrapper">
         <table className="spend-table">
           <thead>
             <tr>
               <th>Provider</th>
-              <th>28-day total</th>
+              <th>Period</th>
+              <th>Total</th>
               <th>Daily avg</th>
               <th>Monthly (flat)</th>
               <th>Annual (flat)</th>
@@ -75,10 +83,17 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ label, projection }) => (
+            {rows.map(({ label, period, projection }) => (
               <tr key={label}>
                 <td className="spend-table__provider">{label}</td>
-                <td>{fmt(projection.totalUsd)}</td>
+                <td className="spend-table__period">{period}</td>
+                <td>
+                  {fmt(
+                    projection.dailyAvgUsd === null && projection.dailyBreakdown.length === 0
+                      ? null
+                      : projection.totalUsd
+                  )}
+                </td>
                 <td>{fmt(projection.dailyAvgUsd)}</td>
                 <td>{fmt(projection.projectedMonthlyUsd)}</td>
                 <td>{fmt(projection.projectedAnnualUsd)}</td>
@@ -101,6 +116,7 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
           <tfoot>
             <tr className="spend-table__total">
               <td>Total</td>
+              <td />
               <td />
               <td />
               <td>{fmt(totalMonthly)}</td>

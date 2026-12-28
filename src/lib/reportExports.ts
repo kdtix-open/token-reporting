@@ -12,6 +12,7 @@ import {
   type LocalModelWorkloadScope,
   type LocalModelWorkloadScopeId,
 } from "./localModelReport";
+import { formatPeriodDays, reportPeriodDays } from "./reportPeriod";
 import type { ProviderReportSummary } from "./types";
 
 export type ReportExportFormat =
@@ -317,10 +318,10 @@ interface ReportExportBreakdowns {
   localInfrastructureSizing: LocalInfrastructureSizingReport;
   providerSnapshots: ReportExportRow[];
   spendProjections: Array<{
-    annualFlatUsd: number;
+    annualFlatUsd: number | null;
     costSource: string;
-    dailyAvgUsd: number;
-    monthlyFlatUsd: number;
+    dailyAvgUsd: number | null;
+    monthlyFlatUsd: number | null;
     providerId: string;
     providerName: string;
     totalUsd: number;
@@ -405,10 +406,10 @@ function buildReportExportBreakdowns(
     }),
     providerSnapshots: rows,
     spendProjections: context.summaries.map((summary) => ({
-      annualFlatUsd: roundMoney(summary.spendProjection.projectedAnnualUsd),
+      annualFlatUsd: roundOptionalMoney(summary.spendProjection.projectedAnnualUsd),
       costSource: summary.spendProjection.costSource,
-      dailyAvgUsd: roundMoney(summary.spendProjection.dailyAvgUsd),
-      monthlyFlatUsd: roundMoney(summary.spendProjection.projectedMonthlyUsd),
+      dailyAvgUsd: roundOptionalMoney(summary.spendProjection.dailyAvgUsd),
+      monthlyFlatUsd: roundOptionalMoney(summary.spendProjection.projectedMonthlyUsd),
       providerId: summary.providerId,
       providerName: summary.providerLabel,
       totalUsd: roundMoney(summary.spendProjection.totalUsd),
@@ -504,12 +505,11 @@ function aggregateModelName(summary: ProviderReportSummary): string {
 }
 
 function reportWindowDays(summary: ProviderReportSummary): number | null {
-  const start = Date.parse(`${summary.reportStartDay}T00:00:00Z`);
-  const end = Date.parse(`${summary.reportEndDay}T00:00:00Z`);
-  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
-    return Math.round((end - start) / 86_400_000) + 1;
-  }
-  return summary.spendProjection.windowDays > 0 ? summary.spendProjection.windowDays : null;
+  return reportPeriodDays(summary.reportStartDay, summary.reportEndDay);
+}
+
+function roundOptionalMoney(value: number | null): number | null {
+  return value === null ? null : roundMoney(value);
 }
 
 function roundMoney(value: number): number {
@@ -1429,9 +1429,9 @@ function buildTextReportLines(report: ReportExportBreakdowns): string[] {
     "Spend projections",
     ...report.spendProjections.map(
       (projection) =>
-        `${projection.providerName}: ${formatCurrency(projection.totalUsd)} total, ${formatCurrency(
+        `${projection.providerName}: ${formatCurrency(projection.totalUsd)} total, ${formatAverage(
           projection.dailyAvgUsd
-        )}/day, ${formatCurrency(projection.monthlyFlatUsd)}/month flat, ${formatCurrency(
+        )}/day, ${formatAverage(projection.monthlyFlatUsd)}/month flat, ${formatAverage(
           projection.annualFlatUsd
         )}/year flat, trend ${projection.trend} (${projection.costSource})`
     ),
@@ -1440,7 +1440,7 @@ function buildTextReportLines(report: ReportExportBreakdowns): string[] {
     `Tenant: ${report.localModelMigration.tenant.tenantName}`,
     `Pipeline scope: ${report.localModelMigration.selectedWorkloadScope.label} (${report.localModelMigration.selectedWorkloadScope.allocationMode})`,
     `Scope note: ${report.localModelMigration.selectedWorkloadScope.description}`,
-    `Scoped token load - ${report.localModelMigration.windowDays}-day window`,
+    `Scoped token load - ${formatPeriodDays(report.localModelMigration.windowDays)}`,
     `Input tokens: ${formatNumber(report.localModelMigration.totalInputTokens)}`,
     `Output tokens: ${formatNumber(report.localModelMigration.totalOutputTokens)}`,
     `Cache creation tokens: ${formatNumber(report.localModelMigration.totalCacheCreationTokens)}`,
@@ -1721,6 +1721,11 @@ function forensicFindingLines(findings: Array<Record<string, unknown>>): string[
 
 function formatCurrency(value: number): string {
   return `$${value.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+}
+
+/** An average over an unknown period does not exist. */
+function formatAverage(value: number | null): string {
+  return value === null ? "unknown" : formatCurrency(value);
 }
 
 function formatOptionalCurrency(value: number | null): string {

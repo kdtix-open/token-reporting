@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { reportPeriodLabel } from "../../lib/reportPeriod";
 import type {
   CursorDailyUsageResponse,
   CursorFilteredUsageEventsResponse,
@@ -208,15 +209,20 @@ export function createCursorReportSummary(
       "Active users × $20/seat/mo (Business plan assumed); usage-based @ $0.04/req";
   }
 
-  const spendProjection = buildSpendProjection(dailyBreakdown, costSource, costNote);
+  const reportStartDay = epochMsToIsoDay(daily.period.startDate);
+  const reportEndDay = epochMsToIsoDay(daily.period.endDate);
+  const spendProjection = buildSpendProjection(dailyBreakdown, costSource, costNote, {
+    start: reportStartDay,
+    end: reportEndDay
+  });
 
   return {
     providerId: "cursor",
     providerLabel: "Cursor",
-    reportStartDay: epochMsToIsoDay(daily.period.startDate),
-    reportEndDay: epochMsToIsoDay(daily.period.endDate),
+    reportStartDay,
+    reportEndDay,
     snapshotGeneratedAt: input.generatedAt,
-    reportAgeLabel: "28-day window",
+    reportAgeLabel: reportPeriodLabel(reportStartDay, reportEndDay),
     comparisonMetric: {
       value:
         totalAgentRequests +

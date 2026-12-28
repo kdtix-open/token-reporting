@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { reportPeriodDates, reportPeriodDays, reportPeriodLabel } from "../../lib/reportPeriod";
 import type {
   GitHubCopilotPerModelBreakdown,
   GitHubCopilotReportSummary,
@@ -37,20 +38,17 @@ export function createGitHubCopilotReportSummary({
 
   // Seat cost is flat: same each day of the month
   const dailyCost = estimatedMonthlyCostUsd !== null ? estimatedMonthlyCostUsd / 30 : 0;
-  const windowDays = 28;
-  const dailyBreakdown = Array.from({ length: windowDays }, (_, i) => {
-    const d = new Date(report.report_start_day + "T00:00:00Z");
-    d.setUTCDate(d.getUTCDate() + i);
-    return {
-      date: d.toISOString().slice(0, 10),
-      costUsd: dailyCost
-    };
-  });
+  const period = { start: report.report_start_day, end: report.report_end_day };
+  const dailyBreakdown = reportPeriodDates(period.start, period.end).map((date) => ({
+    date,
+    costUsd: dailyCost
+  }));
 
   const spendProjection = buildSpendProjection(
     dailyBreakdown,
     "seat_based",
-    `${billedSeats ?? "?"} seats × $${seatCostPerMonth}/seat/mo (${plan})`
+    `${billedSeats ?? "?"} seats × $${seatCostPerMonth}/seat/mo (${plan})`,
+    period
   );
 
   const usage = report.usage_summary;
@@ -65,7 +63,8 @@ export function createGitHubCopilotReportSummary({
     totalCliOutputTokens: cliOutputTokens ?? 0,
     totalCliRequests: cliRequestCount ?? 0,
     totalInteractions: usage?.totalInteractions ?? 0,
-    estimatedMonthlyCostUsd
+    estimatedMonthlyCostUsd,
+    periodDays: reportPeriodDays(period.start, period.end)
   });
 
   return {
@@ -76,7 +75,7 @@ export function createGitHubCopilotReportSummary({
     reportEndDay: report.report_end_day,
     snapshotGeneratedAt: report.generatedAt,
     downloadCount: report.download_link_count ?? report.download_links.length,
-    reportAgeLabel: "28-day window",
+    reportAgeLabel: reportPeriodLabel(report.report_start_day, report.report_end_day),
     comparisonMetric: {
       value: usage?.totalInteractions ?? null,
       label: "interactions",
@@ -107,6 +106,7 @@ interface BuildPerModelArgs {
   totalCliRequests: number;
   totalInteractions?: number;
   estimatedMonthlyCostUsd: number | null;
+  periodDays: number | null;
 }
 
 /**
@@ -120,7 +120,8 @@ function buildPerModelBreakdown({
   totalCliInputTokens,
   totalCliOutputTokens,
   totalCliRequests,
-  estimatedMonthlyCostUsd
+  estimatedMonthlyCostUsd,
+  periodDays
 }: BuildPerModelArgs): GitHubCopilotPerModelBreakdown[] {
   if (modelFeatureBreakdown.length === 0) return [];
 
@@ -155,9 +156,11 @@ function buildPerModelBreakdown({
     0
   );
 
-  // Cost is monthly seat spend prorated to the 28-day window.
+  // Cost is monthly seat spend prorated to the days of the report.
   const totalWindowCostUsd =
-    estimatedMonthlyCostUsd !== null ? (estimatedMonthlyCostUsd * 28) / 30 : null;
+    estimatedMonthlyCostUsd !== null && periodDays !== null
+      ? (estimatedMonthlyCostUsd * periodDays) / 30
+      : null;
 
   const rows: GitHubCopilotPerModelBreakdown[] = [];
   for (const [model, m] of byModel.entries()) {

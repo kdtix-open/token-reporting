@@ -198,6 +198,10 @@
   font-weight: 500;
 }
 
+.spend-table__period {
+  white-space: nowrap;
+}
+
 .spend-table__total td {
   border-top: 2px solid #e2e8f0;
   border-bottom: none;

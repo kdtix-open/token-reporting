@@ -254,9 +254,11 @@ function costObservation(summary: ProviderActualsSummary, seed: boolean) {
   const costInputsKnown = basis !== "estimated" || tokenTotals(summary, false).tokenComponentsComplete;
   const missingSeatEstimate = summary.providerId === "github-copilot"
     && usageNumber(record(summary)?.estimatedMonthlyCostUsd) === null;
-  const windowDays = usageNumber(summary.spendProjection.windowDays);
+  // windowDays is also 0 when costs are known but their period is not.
+  const hasCosts = summary.spendProjection.windowDays > 0
+    || summary.spendProjection.dailyBreakdown.length > 0;
   const projectionAvailable = !missingSeatEstimate && !missingMetric(summary, "totalCostUsd")
-    && costInputsKnown && windowDays !== null && windowDays > 0;
+    && costInputsKnown && hasCosts;
   const amount = basis === "actual" ? finiteNumber(summary.spendProjection.totalUsd)
     : usageNumber(summary.spendProjection.totalUsd);
   return { costSource: basis, totalCostUsd: projectionAvailable ? amount : null };
