@@ -755,6 +755,65 @@ describe("App", () => {
         await screen.findByText(/Usage figures are not available here/)
       ).toBeInTheDocument();
     });
+
+    it("reads the latest file when the accumulated one is damaged", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/data/claude-code/accumulated-metadata.json")) {
+            return Promise.resolve({
+              json: async () => {
+                throw new SyntaxError("Unexpected end of JSON input");
+              },
+              ok: true
+            });
+          }
+          if (url.includes("/data/claude-code/latest-metadata.json")) {
+            return Promise.resolve({ json: async () => CLAUDE_CODE_SNAPSHOT, ok: true });
+          }
+          return Promise.resolve({ ok: false });
+        })
+      );
+
+      render(<App />);
+
+      expect(await screen.findByText(/No usage figures for/)).not.toHaveTextContent("Claude Code");
+      expect(document.querySelector(".report-cards")?.children).toHaveLength(1);
+    });
+
+    it("requests no quota for a provider whose data is missing", async () => {
+      vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
+
+      render(<App />);
+
+      await screen.findByRole("heading", { name: "Quota Request Calculator" });
+      const panel = document.querySelector(".quota-panel");
+      expect(panel).toHaveTextContent("Claude Code (direct API)");
+      expect(panel).toHaveTextContent("claude-3.5-haiku");
+      expect(panel).not.toHaveTextContent("OpenAI Codex");
+      expect(panel).not.toHaveTextContent("GitHub Copilot CLI");
+      expect(panel).not.toHaveTextContent("o3-mini");
+    });
+
+    it("drops the old figures when a reload can no longer read them", async () => {
+      let readable = true;
+      const good = stubClaudeCodeSnapshot();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: RequestInfo | URL) =>
+          readable ? good(input) : Promise.resolve({ ok: false, status: 403, json: async () => ({}) })
+        )
+      );
+
+      render(<App />);
+      await screen.findByText(/No usage figures for/);
+      readable = false;
+      fireEvent.click(screen.getByRole("button", { name: /Refresh Report/ }));
+
+      expect(await screen.findByText(/Usage figures are not available here/)).toBeInTheDocument();
+      expect(document.querySelector(".report-cards")).not.toBeInTheDocument();
+    });
   });
 });
 

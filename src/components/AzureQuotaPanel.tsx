@@ -113,6 +113,9 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
     (s) => s.providerId === "codex"
   ) as CodexReportSummary | undefined;
 
+  // A provider without data gets no row: 0 tokens would read as real usage, and would still request quota.
+  if (!cc && !gh && !cx) return null;
+
   // ── Claude Code ─────────────────────────────────────────────────────────
   const ccActiveDays = cc ? parseWindowDays(cc.reportAgeLabel) : 1;
   const ccActiveTokens = cc
@@ -169,24 +172,27 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
   // ── Quota rows ────────────────────────────────────────────────────────────
   const combinedOpusSonnetPeak = ccOpusSonnetPeak + ghAvgTpm;
 
-  const anthroRows: QuotaRow[] = [
-    makeRow(
+  const anthroRows: QuotaRow[] = [];
+  if (cc || gh) {
+    anthroRows.push(makeRow(
       "claude-3.7-sonnet",
       "anthropic",
       "claude-opus-4-7 · claude-sonnet-4-6 · Copilot CLI",
       combinedOpusSonnetPeak,
       1_000
-    ),
-    makeRow(
+    ));
+  }
+  if (cc) {
+    anthroRows.push(makeRow(
       "claude-3.5-haiku",
       "anthropic",
       "claude-haiku-4-5",
       ccHaikuPeak,
       1_000
-    ),
-  ];
+    ));
+  }
 
-  const openaiRows: QuotaRow[] = [
+  const openaiRows: QuotaRow[] = !cx ? [] : [
     makeRow(
       "gpt-4o / gpt-4.1",
       "openai",
@@ -221,6 +227,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
   // ── Usage basis stats ─────────────────────────────────────────────────────
   const basisRows = [
     {
+      summary: cc,
       label: "Claude Code (direct API)",
       period: cc ? `${cc.reportStartDay} → ${cc.reportEndDay}` : "—",
       windowLabel: cc?.reportAgeLabel ?? "—",
@@ -230,6 +237,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
       peakTpm: Math.round(ccPeakTpm),
     },
     {
+      summary: gh,
       label: "GitHub Copilot CLI",
       period: gh ? `${gh.reportStartDay} → ${gh.reportEndDay}` : "—",
       windowLabel: "28-day window",
@@ -239,6 +247,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
       peakTpm: null,
     },
     {
+      summary: cx,
       label: "OpenAI Codex",
       period: cx ? `${cx.reportStartDay} → ${cx.reportEndDay}` : "—",
       windowLabel: `${cxCalDays}-day window`,
@@ -247,7 +256,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
       avgTpm: Math.round(cxAvgTpm),
       peakTpm: Math.round(cxPeakTpm),
     },
-  ];
+  ].filter((row) => row.summary);
 
   return (
     <section className="quota-panel" aria-labelledby="quota-panel-title">
@@ -315,31 +324,39 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
       </p>
 
       {/* ── Anthropic quota ───────────────────────────────────────────────── */}
-      <h3 className="quota-panel__section-heading">
-        Anthropic Models — Global Standard
-        <span className="quota-panel__ratio-badge">1 unit = 1,000 TPM</span>
-      </h3>
-      <QuotaTable rows={anthroRows} />
-      <p className="quota-panel__tally">
-        Total Anthropic capacity units to request:{" "}
-        <strong>{totalAnthroUnits}</strong>
-      </p>
+      {anthroRows.length > 0 && (
+        <>
+          <h3 className="quota-panel__section-heading">
+            Anthropic Models — Global Standard
+            <span className="quota-panel__ratio-badge">1 unit = 1,000 TPM</span>
+          </h3>
+          <QuotaTable rows={anthroRows} />
+          <p className="quota-panel__tally">
+            Total Anthropic capacity units to request:{" "}
+            <strong>{totalAnthroUnits}</strong>
+          </p>
+        </>
+      )}
 
       {/* ── OpenAI quota ──────────────────────────────────────────────────── */}
-      <h3 className="quota-panel__section-heading">
-        Azure OpenAI Models — Global Standard
-      </h3>
-      <QuotaTable rows={openaiRows} />
-      <p className="quota-panel__tally">
-        gpt-4o / gpt-4.1 + realtime capacity units:{" "}
-        <strong>{totalOpenaiUnitsAt1k}</strong> (at 1:1K ratio)
-        {o3miniRow && (
-          <>
-            {" "}· o3-mini: <strong>{o3miniRow.capacityUnits}</strong> unit
-            {o3miniRow.capacityUnits !== 1 ? "s" : ""} (at 1:10K ratio)
-          </>
-        )}
-      </p>
+      {openaiRows.length > 0 && (
+        <>
+          <h3 className="quota-panel__section-heading">
+            Azure OpenAI Models — Global Standard
+          </h3>
+          <QuotaTable rows={openaiRows} />
+          <p className="quota-panel__tally">
+            gpt-4o / gpt-4.1 + realtime capacity units:{" "}
+            <strong>{totalOpenaiUnitsAt1k}</strong> (at 1:1K ratio)
+            {o3miniRow && (
+              <>
+                {" "}· o3-mini: <strong>{o3miniRow.capacityUnits}</strong> unit
+                {o3miniRow.capacityUnits !== 1 ? "s" : ""} (at 1:10K ratio)
+              </>
+            )}
+          </p>
+        </>
+      )}
 
       {/* ── Region recommendations ────────────────────────────────────────── */}
       <h3 className="quota-panel__section-heading">Recommended Regions</h3>

@@ -36,7 +36,7 @@ npm install
 npm run dev
 ```
 
-Seeded dashboard data lives under `public/data/`.
+Committed report data lives under `public/data/`.
 
 ## Production and projectit.ai preview
 

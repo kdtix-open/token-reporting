@@ -162,18 +162,18 @@ export default function App() {
       const [results, dist, hfCandidates, latestForensicRun] = await Promise.all([
         Promise.all(
           providerRegistry.map(async (adapter) => {
-            try {
-              for (const dataPath of snapshotPaths(adapter.dataPath)) {
+            for (const dataPath of snapshotPaths(adapter.dataPath)) {
+              try {
                 const url = resolveRuntimeAssetPath(`data/${dataPath}${qs}`, appBasePath);
                 const response = await fetch(url);
                 if (!response.ok) continue;
                 const raw = await response.json();
                 return adapter.transformSnapshot(raw);
+              } catch {
+                // A damaged file must not hide the good one after it.
               }
-              return null;
-            } catch {
-              return null;
             }
+            return null;
           })
         ),
         loadLocalSessionDistribution(appBasePath),
