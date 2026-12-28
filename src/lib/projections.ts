@@ -35,7 +35,8 @@ function linearRegressionSlope(costs: number[]): number {
 
 /**
  * Projects the average daily cost over `futureDays` days using the linear
- * trend, starting from the last observed data point.
+ * trend. It starts from the fitted line's value on the last day, not from that
+ * day's own cost, so that one unusual last day does not carry the projection.
  */
 function trendedAvgOverFutureDays(
   costs: number[],
@@ -43,11 +44,13 @@ function trendedAvgOverFutureDays(
   futureDays: number
 ): number {
   const n = costs.length;
-  const lastCost = costs[n - 1];
+  // The line passes through the mean cost at the middle of the period.
+  const meanCost = costs.reduce((sum, cost) => sum + cost, 0) / n;
+  const lastFitted = Math.max(0, meanCost + (slope * (n - 1)) / 2);
 
   let total = 0;
   for (let i = 1; i <= futureDays; i++) {
-    total += Math.max(0, lastCost + slope * i);
+    total += Math.max(0, lastFitted + slope * i);
   }
   return total / futureDays;
 }

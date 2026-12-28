@@ -86,6 +86,14 @@ describe("each provider reports its own true period", () => {
     expect(summary.perModelBreakdown.map((row) => row.costUsd)).toEqual([475, 158.33]);
   });
 
+  it("GitHub Copilot: a normal export of 28 days keeps the idle days at its start", () => {
+    const summary = copilot("2026-03-14", LAST, ["2026-03-20", "2026-04-02"]);
+    expect(summary.reportStartDay).toBe("2026-03-14");
+    expect(summary.reportAgeLabel).toBe("28-day window");
+    // One day more can only come from an accumulated file.
+    expect(copilot("2026-03-13", LAST, ["2026-03-20"]).reportStartDay).toBe("2026-03-20");
+  });
+
   it("GitHub Copilot: without records the stated period stays", () => {
     expect(copilot(START, LAST, []).reportStartDay).toBe(START);
   });

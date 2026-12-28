@@ -145,6 +145,44 @@ describe("buildSpendProjection", () => {
     expect(proj.dailyBreakdown).toEqual([]);
   });
 
+  describe("start of the trended figures", () => {
+    const project = (costs: number[]) =>
+      buildSpendProjection(
+        costs.map((costUsd, i) => ({
+          date: new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10), costUsd
+        })),
+        "actual"
+      );
+
+    it("one expensive last day does not multiply the projection", () => {
+      const result = project([...Array<number>(99).fill(10), 200]);
+      expect(result.trend).toBe("ramp");
+      expect(result.trendedMonthlyUsd!).toBeGreaterThan(result.projectedMonthlyUsd!);
+      expect(result.trendedMonthlyUsd!).toBeLessThan(2 * result.projectedMonthlyUsd!);
+    });
+
+    it("one free last day does not pull a rising projection down to zero", () => {
+      const result = project([...Array.from({ length: 99 }, (_, i) => 100 + i), 0]);
+      expect(result.trend).toBe("ramp");
+      expect(result.trendedMonthlyUsd!).toBeGreaterThan(result.projectedMonthlyUsd!);
+    });
+
+    it("a clean line continues from its last day", () => {
+      // 10, 12, … 28; the next 30 days are 30, 32, … 88 and the next 365 are 30, … 758.
+      const result = project(Array.from({ length: 10 }, (_, i) => 10 + 2 * i));
+      expect(result.trendedMonthlyUsd).toBeCloseTo(59 * 30);
+      expect(result.trendedAnnualUsd).toBeCloseTo(394 * 365);
+    });
+
+    it("never starts below zero", () => {
+      // The fitted line is already below zero on the last day.
+      const result = project([100, 50, 10, 0, 0, 0, 0, 0, 0, 0]);
+      expect(result.trend).toBe("decline");
+      expect(result.trendedMonthlyUsd).toBe(0);
+      expect(result.trendedAnnualUsd).toBe(0);
+    });
+  });
+
   describe("idle days before the first cost", () => {
     const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
     /** `idle` days without a cost, then one falling cost per day. */

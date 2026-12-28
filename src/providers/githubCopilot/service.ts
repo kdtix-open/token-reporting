@@ -13,6 +13,9 @@ const SEAT_COST_PER_MONTH: Record<"business" | "enterprise", number> = {
   enterprise: 39
 };
 
+/** GitHub's usage export covers the latest 28 days. */
+const MAX_EXPORT_DAYS = 28;
+
 interface CreateSummaryArgs {
   organization: string;
   report: {
@@ -29,9 +32,12 @@ interface CreateSummaryArgs {
 
 /**
  * Accumulated reports keep the earliest start day ever stated, but their totals
- * are summed from the records, which may begin later.
+ * are summed from the records, which may begin later. A single export covers up
+ * to 28 days, so there a later first record only means idle days.
  */
 function usageStartDay(report: CreateSummaryArgs["report"]): string {
+  const statedDays = reportPeriodDays(report.report_start_day, report.report_end_day);
+  if (statedDays !== null && statedDays <= MAX_EXPORT_DAYS) return report.report_start_day;
   const days = (report.usage_records ?? []).map((record) => record.day).sort();
   return days[0] ?? report.report_start_day;
 }
