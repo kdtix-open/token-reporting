@@ -1,5 +1,6 @@
 import type { LocalSessionDistribution } from "./localSessionDistribution";
 import type { HuggingFaceCandidateSet } from "./huggingFaceCandidates";
+import { reportPeriodDays } from "./reportPeriod";
 import type { ProviderReportSummary } from "./types";
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -572,7 +573,7 @@ function scopedRequestOnlyProviders(
 }
 
 function aggregateWindowDays(providers: TokenObservedProvider[]): number {
-  return Math.max(0, ...providers.map((provider) => provider.windowDays ?? 0)) || 28;
+  return Math.max(0, ...providers.map((provider) => provider.windowDays ?? 0));
 }
 
 function normalizeTokenProviderWindows(
@@ -768,7 +769,9 @@ export function buildLocalModelReport(
 
   // ── Throughput ────────────────────────────────────────────────────────────
   const dailyAvgComputeTokens =
-    (totalInputTokens + totalOutputTokens + totalCacheCreationTokens) / windowDays;
+    windowDays > 0
+      ? (totalInputTokens + totalOutputTokens + totalCacheCreationTokens) / windowDays
+      : 0;
   // Assume 8-hour active development window per day
   const requiredTokensPerSec = dailyAvgComputeTokens / (8 * 3600);
 
@@ -940,11 +943,7 @@ function readString(value: unknown): string {
 }
 
 function reportWindowDays(summary: ProviderReportSummary): number | null {
-  if (!summary.reportStartDay || !summary.reportEndDay) return null;
-  const start = new Date(`${summary.reportStartDay}T00:00:00Z`).getTime();
-  const end = new Date(`${summary.reportEndDay}T00:00:00Z`).getTime();
-  const computed = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
-  return computed > 0 ? computed : null;
+  return reportPeriodDays(summary.reportStartDay, summary.reportEndDay);
 }
 
 function huggingFaceProfileMetadata(

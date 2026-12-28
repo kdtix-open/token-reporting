@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { reportPeriodDates, reportPeriodDays, reportPeriodLabel } from "../../lib/reportPeriod";
 import type {
   GitHubCopilotPerModelBreakdown,
   GitHubCopilotReportSummary,
@@ -12,6 +13,9 @@ const SEAT_COST_PER_MONTH: Record<"business" | "enterprise", number> = {
   enterprise: 39
 };
 
+/** GitHub's usage export covers the latest 28 days. */
+const MAX_EXPORT_DAYS = 28;
+
 interface CreateSummaryArgs {
   organization: string;
   report: {
@@ -21,8 +25,21 @@ interface CreateSummaryArgs {
     report_end_day: string;
     generatedAt?: string;
     usage_summary?: GitHubCopilotUsageSummary;
+    usage_records?: { day: string }[];
     billing_seats?: { total_seats: number; plan: "business" | "enterprise" };
   };
+}
+
+/**
+ * Accumulated reports keep the earliest start day ever stated, but their totals
+ * are summed from the records, which may begin later. A single export covers up
+ * to 28 days, so there a later first record only means idle days.
+ */
+function usageStartDay(report: CreateSummaryArgs["report"]): string {
+  const statedDays = reportPeriodDays(report.report_start_day, report.report_end_day);
+  if (statedDays !== null && statedDays <= MAX_EXPORT_DAYS) return report.report_start_day;
+  const days = (report.usage_records ?? []).map((record) => record.day).sort();
+  return days[0] ?? report.report_start_day;
 }
 
 export function createGitHubCopilotReportSummary({
@@ -37,23 +54,22 @@ export function createGitHubCopilotReportSummary({
 
   // Seat cost is flat: same each day of the month
   const dailyCost = estimatedMonthlyCostUsd !== null ? estimatedMonthlyCostUsd / 30 : 0;
-  const windowDays = 28;
-  const dailyBreakdown = Array.from({ length: windowDays }, (_, i) => {
-    const d = new Date(report.report_start_day + "T00:00:00Z");
-    d.setUTCDate(d.getUTCDate() + i);
-    return {
-      date: d.toISOString().slice(0, 10),
-      costUsd: dailyCost
-    };
-  });
+  // Seats are paid for every day of the report, also before the first usage record.
+  const period = { start: report.report_start_day, end: report.report_end_day };
+  const dailyBreakdown = reportPeriodDates(period.start, period.end).map((date) => ({
+    date,
+    costUsd: dailyCost
+  }));
 
   const spendProjection = buildSpendProjection(
     dailyBreakdown,
     "seat_based",
-    `${billedSeats ?? "?"} seats × $${seatCostPerMonth}/seat/mo (${plan})`
+    `${billedSeats ?? "?"} seats × $${seatCostPerMonth}/seat/mo (${plan})`,
+    period
   );
 
   const usage = report.usage_summary;
+  const reportStartDay = usageStartDay(report);
   const cliInputTokens = usage?.totalCliInputTokens ?? null;
   const cliOutputTokens = usage?.totalCliOutputTokens ?? null;
   const cliRequestCount = usage?.totalCliRequests ? usage.totalCliRequests : null;
@@ -65,18 +81,19 @@ export function createGitHubCopilotReportSummary({
     totalCliOutputTokens: cliOutputTokens ?? 0,
     totalCliRequests: cliRequestCount ?? 0,
     totalInteractions: usage?.totalInteractions ?? 0,
-    estimatedMonthlyCostUsd
+    estimatedMonthlyCostUsd,
+    periodDays: reportPeriodDays(period.start, period.end)
   });
 
   return {
     providerId: "github-copilot",
     providerLabel: "GitHub Copilot",
     organization,
-    reportStartDay: report.report_start_day,
+    reportStartDay,
     reportEndDay: report.report_end_day,
     snapshotGeneratedAt: report.generatedAt,
     downloadCount: report.download_link_count ?? report.download_links.length,
-    reportAgeLabel: "28-day window",
+    reportAgeLabel: reportPeriodLabel(reportStartDay, report.report_end_day),
     comparisonMetric: {
       value: usage?.totalInteractions ?? null,
       label: "interactions",
@@ -107,6 +124,7 @@ interface BuildPerModelArgs {
   totalCliRequests: number;
   totalInteractions?: number;
   estimatedMonthlyCostUsd: number | null;
+  periodDays: number | null;
 }
 
 /**
@@ -120,7 +138,8 @@ function buildPerModelBreakdown({
   totalCliInputTokens,
   totalCliOutputTokens,
   totalCliRequests,
-  estimatedMonthlyCostUsd
+  estimatedMonthlyCostUsd,
+  periodDays
 }: BuildPerModelArgs): GitHubCopilotPerModelBreakdown[] {
   if (modelFeatureBreakdown.length === 0) return [];
 
@@ -155,9 +174,11 @@ function buildPerModelBreakdown({
     0
   );
 
-  // Cost is monthly seat spend prorated to the 28-day window.
+  // Cost is monthly seat spend prorated to the days of the report.
   const totalWindowCostUsd =
-    estimatedMonthlyCostUsd !== null ? (estimatedMonthlyCostUsd * 28) / 30 : null;
+    estimatedMonthlyCostUsd !== null && periodDays !== null
+      ? (estimatedMonthlyCostUsd * periodDays) / 30
+      : null;
 
   const rows: GitHubCopilotPerModelBreakdown[] = [];
   for (const [model, m] of byModel.entries()) {

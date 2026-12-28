@@ -120,7 +120,7 @@ describe("createClaudeReportSummary", () => {
     expect(summary.outputTokens).toBe(4_300);
     expect(summary.cacheCreationTokens).toBe(700);
     expect(summary.cacheReadTokens).toBe(2_100);
-    expect(summary.reportAgeLabel).toBe("28-day window");
+    expect(summary.reportAgeLabel).toBe("2-day window");
     expect(summary.comparisonMetric).toEqual({ value: 4_300, label: "output tokens", unit: "tokens" });
     expect(summary.estimatedCostUsd).toBeCloseTo(
       (18_000 / 1_000_000) * 3.0 +

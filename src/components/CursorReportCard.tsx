@@ -1,3 +1,4 @@
+import { formatPeriodDays, reportPeriodDays } from "../lib/reportPeriod";
 import type { CursorReportSummary } from "../providers/cursor/types";
 import { ProviderReportCard } from "./ProviderReportCard";
 
@@ -7,9 +8,14 @@ interface CursorReportCardProps {
 
 export function CursorReportCard({ summary }: CursorReportCardProps) {
   const displayCost = summary.actualCostUsd ?? summary.estimatedMonthlyCostUsd;
+  // Without usage events the charge comes from the spend feed, which covers the billing cycle.
+  const chargedPeriod =
+    summary.usageEventCount > 0
+      ? formatPeriodDays(reportPeriodDays(summary.reportStartDay, summary.reportEndDay))
+      : "billing cycle";
   const costLabel =
     summary.actualCostUsd !== null
-      ? "Actual cost (28d, charged)"
+      ? `Actual cost (${chargedPeriod}, charged)`
       : "Est. monthly cost (seat-based)";
   const hasTokens =
     summary.inputTokens + summary.outputTokens + summary.cacheReadTokens > 0;

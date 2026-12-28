@@ -18,16 +18,21 @@ export type SpendCostSource = "actual" | "estimated" | "seat_based";
 export type SpendTrend = "ramp" | "flat" | "decline" | "insufficient_data";
 
 export interface SpendProjection {
+  /** Calendar days that totalUsd covers; 0 when there are no costs or the period is unknown. */
   windowDays: number;
   totalUsd: number;
-  dailyAvgUsd: number;
-  /** Flat projection: dailyAvgUsd × 30 */
-  projectedMonthlyUsd: number;
-  /** Flat projection: dailyAvgUsd × 365 */
-  projectedAnnualUsd: number;
-  /** Trend-extrapolated 30-day projection; null when trend is not "ramp" or "decline". */
+  /** null when the period is unknown. */
+  dailyAvgUsd: number | null;
+  /** Flat projection: dailyAvgUsd × 30; null when the period is unknown. */
+  projectedMonthlyUsd: number | null;
+  /** Flat projection: dailyAvgUsd × 365; null when the period is unknown. */
+  projectedAnnualUsd: number | null;
+  /**
+   * The fitted line continued for 30 days; null when trend is not "ramp" or "decline".
+   * Not a forecast, so neither the page nor the readable downloads show it.
+   */
   trendedMonthlyUsd: number | null;
-  /** Trend-extrapolated 365-day projection; null when trend is not "ramp" or "decline". */
+  /** The same line continued for 365 days; not a forecast either. */
   trendedAnnualUsd: number | null;
   trend: SpendTrend;
   costSource: SpendCostSource;

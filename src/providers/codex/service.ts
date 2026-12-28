@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { lastCoveredDay, reportPeriodLabel } from "../../lib/reportPeriod";
 import type { DailySpend } from "../../lib/types";
 import type {
   CodexUsageReport,
@@ -166,15 +167,22 @@ export function createCodexReportSummary(
     (inputTokens / 1_000_000) * CODEX_INPUT_COST_PER_MTOK +
     (outputTokens / 1_000_000) * CODEX_OUTPUT_COST_PER_MTOK;
 
-  const startTime = sortedUsage.length > 0 ? sortedUsage[0].start_time : 0;
-  const endTime = sortedUsage.length > 0 ? sortedUsage[sortedUsage.length - 1].end_time : 0;
+  const startDay = sortedUsage.length > 0 ? unixSecToIsoDay(sortedUsage[0].start_time) : "";
+  const endDay =
+    sortedUsage.length > 0 ? lastCoveredDay(sortedUsage[sortedUsage.length - 1].end_time * 1000) : "";
 
   // Build daily spend breakdown — prefer actual costs when available.
   let dailyBreakdown: DailySpend[];
   let costSource: "actual" | "estimated";
+  let costPeriod = { start: startDay, end: endDay };
 
   if (costs && costs.data.length > 0) {
     const sortedCosts = [...costs.data].sort((a, b) => a.start_time - b.start_time);
+    // The cost report has its own period; it need not be that of the usage report.
+    costPeriod = {
+      start: unixSecToIsoDay(sortedCosts[0].start_time),
+      end: lastCoveredDay(sortedCosts[sortedCosts.length - 1].end_time * 1000)
+    };
     dailyBreakdown = sortedCosts.map((bucket) => ({
       date: unixSecToIsoDay(bucket.start_time),
       costUsd: bucket.results.reduce((s, r) => s + r.amount.value, 0)
@@ -197,7 +205,8 @@ export function createCodexReportSummary(
   const spendProjection = buildSpendProjection(
     dailyBreakdown,
     costSource,
-    costSource === "estimated" ? "Blended gpt-4o rate assumed" : undefined
+    costSource === "estimated" ? "Blended gpt-4o rate assumed" : undefined,
+    costPeriod
   );
 
   // ── Derived enrichment fields ──────────────────────────────────────────────
@@ -223,10 +232,10 @@ export function createCodexReportSummary(
   return {
     providerId: "codex",
     providerLabel: "OpenAI Codex",
-    reportStartDay: unixSecToIsoDay(startTime),
-    reportEndDay: unixSecToIsoDay(endTime),
+    reportStartDay: startDay,
+    reportEndDay: endDay,
     snapshotGeneratedAt,
-    reportAgeLabel: "28-day window",
+    reportAgeLabel: reportPeriodLabel(startDay, endDay),
     comparisonMetric: {
       value: requestCount,
       label: "requests",

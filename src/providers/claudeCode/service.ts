@@ -1,4 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
+import { reportPeriodDates, reportPeriodLabel } from "../../lib/reportPeriod";
 import type { DailySpend } from "../../lib/types";
 import type {
   ClaudeCodeSnapshot,
@@ -12,8 +13,8 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /**
- * Spread the flat monthly seat cost across the calendar days covered by
- * the daily buckets. Each day's cost = monthlySeatCost / daysInThatMonth.
+ * Spread the flat monthly seat cost across the given calendar days. Idle days
+ * have no bucket but are paid for too. Each day's cost = monthlySeatCost / daysInThatMonth.
  */
 function buildSeatBasedDailySpend(
   dates: string[],
@@ -87,23 +88,23 @@ export function createClaudeCodeReportSummary(
   const reportEndDay = dates[dates.length - 1] ?? reportStartDay;
 
   const dailyBreakdown = buildSeatBasedDailySpend(
-    dates,
+    dates.length > 0 ? reportPeriodDates(reportStartDay, reportEndDay) : [],
     snapshot.monthlySeatCost
   );
   const costNote = `Flat $${snapshot.monthlySeatCost}/mo subscription`;
   const spendProjection = buildSpendProjection(
     dailyBreakdown,
     "seat_based",
-    costNote
+    costNote,
+    { start: reportStartDay, end: reportEndDay }
   );
 
   const totalInput = inputTokens + cacheReadTokens;
   const cacheHitRate =
     totalInput > 0 ? cacheReadTokens / totalInput : null;
 
-  const windowDays = snapshot.dailyBuckets.length;
   const reportAgeLabel =
-    windowDays > 0 ? `${windowDays}-day window` : "no data";
+    dates.length > 0 ? reportPeriodLabel(reportStartDay, reportEndDay) : "no data";
 
   return {
     providerId: "claude-code",

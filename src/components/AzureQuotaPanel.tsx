@@ -1,9 +1,10 @@
+import { reportPeriodDays, reportPeriodLabel } from "../lib/reportPeriod";
 import type { ProviderReportSummary } from "../lib/types";
 import type { ClaudeCodeReportSummary } from "../providers/claudeCode/types";
 import type { CodexReportSummary } from "../providers/codex/types";
 import type { GitHubCopilotReportSummary } from "../providers/githubCopilot/types";
 
-// Peak-to-average ratios observed in EOM April 2026 data
+// Peak-to-average ratios measured at the end of April 2026
 const CC_PEAK_FACTOR = 4.7;
 const CX_PEAK_FACTOR = 4.1;
 const GROWTH_FACTOR = 2.0;
@@ -24,9 +25,14 @@ function roundUpToClean(tpm: number): number {
   return steps.find((s) => s >= tpm) ?? Math.ceil(tpm / 50_000) * 50_000;
 }
 
-function parseWindowDays(label: string): number {
-  const m = /^(\d+)-day window/.exec(label);
-  return m ? parseInt(m[1], 10) : 28;
+/** Average tokens per minute in an 8-hour day; null when the period is unknown. */
+function averageTpm(tokens: number, summary: ProviderReportSummary | undefined): number | null {
+  const days = reportPeriodDays(summary?.reportStartDay, summary?.reportEndDay);
+  return days === null ? null : tokens / days / MINS_PER_8H;
+}
+
+function periodText(summary: ProviderReportSummary | undefined): string {
+  return `${summary?.reportStartDay || "unknown"} → ${summary?.reportEndDay || "unknown"}`;
 }
 
 interface QuotaRow {
@@ -113,14 +119,15 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
     (s) => s.providerId === "codex"
   ) as CodexReportSummary | undefined;
 
+  // A provider without data gets no row: 0 tokens would read as real usage, and would still request quota.
+  if (!cc && !gh && !cx) return null;
+
   // ── Claude Code ─────────────────────────────────────────────────────────
-  const ccActiveDays = cc ? parseWindowDays(cc.reportAgeLabel) : 1;
   const ccActiveTokens = cc
     ? cc.inputTokens + cc.outputTokens + cc.cacheCreationTokens
     : 0;
-  const ccDailyAvg = ccActiveTokens / ccActiveDays;
-  const ccAvgTpm = ccDailyAvg / MINS_PER_8H;
-  const ccPeakTpm = ccAvgTpm * CC_PEAK_FACTOR;
+  const ccAvgTpm = averageTpm(ccActiveTokens, cc);
+  const ccPeakTpm = ccAvgTpm === null ? null : ccAvgTpm * CC_PEAK_FACTOR;
 
   const ccHaikuTokens =
     cc?.perModelBreakdown
@@ -130,29 +137,17 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
         0
       ) ?? 0;
   const ccHaikuFrac = ccActiveTokens > 0 ? ccHaikuTokens / ccActiveTokens : 0;
-  const ccOpusSonnetPeak = ccPeakTpm * (1 - ccHaikuFrac);
-  const ccHaikuPeak = ccPeakTpm * ccHaikuFrac;
+  const ccOpusSonnetPeak = (ccPeakTpm ?? 0) * (1 - ccHaikuFrac);
+  const ccHaikuPeak = (ccPeakTpm ?? 0) * ccHaikuFrac;
 
   // ── GitHub Copilot ───────────────────────────────────────────────────────
   const ghTotal = (gh?.cliInputTokens ?? 0) + (gh?.cliOutputTokens ?? 0);
-  const ghAvgTpm = ghTotal / 28 / MINS_PER_8H;
+  const ghAvgTpm = averageTpm(ghTotal, gh);
 
   // ── OpenAI Codex ─────────────────────────────────────────────────────────
-  const cxStart = cx?.reportStartDay ?? "";
-  const cxEnd = cx?.reportEndDay ?? "";
-  const cxCalDays =
-    cxStart && cxEnd
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(cxEnd).getTime() - new Date(cxStart).getTime()) /
-              86_400_000
-          ) + 1
-        )
-      : 28;
   const cxTotal = (cx?.inputTokens ?? 0) + (cx?.outputTokens ?? 0);
-  const cxAvgTpm = cxTotal / cxCalDays / MINS_PER_8H;
-  const cxPeakTpm = cxAvgTpm * CX_PEAK_FACTOR;
+  const cxAvgTpm = averageTpm(cxTotal, cx);
+  const cxPeakTpm = cxAvgTpm === null ? null : cxAvgTpm * CX_PEAK_FACTOR;
 
   const cxRealtimeToks =
     cx?.perModelBreakdown
@@ -167,26 +162,30 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
   const cxStandardFrac = 1 - cxRealtimeFrac - cxCodexFrac;
 
   // ── Quota rows ────────────────────────────────────────────────────────────
-  const combinedOpusSonnetPeak = ccOpusSonnetPeak + ghAvgTpm;
+  // Without a period there is no average, so there is nothing to request.
+  const combinedOpusSonnetPeak = ccOpusSonnetPeak + (ghAvgTpm ?? 0);
 
-  const anthroRows: QuotaRow[] = [
-    makeRow(
+  const anthroRows: QuotaRow[] = [];
+  if (ccPeakTpm !== null || ghAvgTpm !== null) {
+    anthroRows.push(makeRow(
       "claude-3.7-sonnet",
       "anthropic",
       "claude-opus-4-7 · claude-sonnet-4-6 · Copilot CLI",
       combinedOpusSonnetPeak,
       1_000
-    ),
-    makeRow(
+    ));
+  }
+  if (ccPeakTpm !== null) {
+    anthroRows.push(makeRow(
       "claude-3.5-haiku",
       "anthropic",
       "claude-haiku-4-5",
       ccHaikuPeak,
       1_000
-    ),
-  ];
+    ));
+  }
 
-  const openaiRows: QuotaRow[] = [
+  const openaiRows: QuotaRow[] = cxPeakTpm === null ? [] : [
     makeRow(
       "gpt-4o / gpt-4.1",
       "openai",
@@ -221,33 +220,37 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
   // ── Usage basis stats ─────────────────────────────────────────────────────
   const basisRows = [
     {
+      summary: cc,
       label: "Claude Code (direct API)",
-      period: cc ? `${cc.reportStartDay} → ${cc.reportEndDay}` : "—",
-      windowLabel: cc?.reportAgeLabel ?? "—",
+      period: periodText(cc),
+      windowLabel: reportPeriodLabel(cc?.reportStartDay, cc?.reportEndDay),
       activeTokens: ccActiveTokens,
       cacheReads: cc?.cacheReadTokens ?? null,
-      avgTpm: Math.round(ccAvgTpm),
-      peakTpm: Math.round(ccPeakTpm),
+      avgTpm: ccAvgTpm,
+      peakTpm: ccPeakTpm,
     },
     {
+      summary: gh,
       label: "GitHub Copilot CLI",
-      period: gh ? `${gh.reportStartDay} → ${gh.reportEndDay}` : "—",
-      windowLabel: "28-day window",
+      period: periodText(gh),
+      windowLabel: reportPeriodLabel(gh?.reportStartDay, gh?.reportEndDay),
       activeTokens: ghTotal,
       cacheReads: null,
-      avgTpm: Math.round(ghAvgTpm),
+      avgTpm: ghAvgTpm,
       peakTpm: null,
     },
     {
+      summary: cx,
       label: "OpenAI Codex",
-      period: cx ? `${cx.reportStartDay} → ${cx.reportEndDay}` : "—",
-      windowLabel: `${cxCalDays}-day window`,
+      period: periodText(cx),
+      windowLabel: reportPeriodLabel(cx?.reportStartDay, cx?.reportEndDay),
       activeTokens: cxTotal,
       cacheReads: null,
-      avgTpm: Math.round(cxAvgTpm),
-      peakTpm: Math.round(cxPeakTpm),
+      avgTpm: cxAvgTpm,
+      peakTpm: cxPeakTpm,
     },
-  ];
+  ].filter((row) => row.summary);
+  const withoutPeriod = basisRows.filter((row) => row.avgTpm === null).map((row) => row.label);
 
   return (
     <section className="quota-panel" aria-labelledby="quota-panel-title">
@@ -258,7 +261,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
             Quota Request Calculator
           </h2>
           <p className="quota-panel__subtitle">
-            EOM April 2026 basis · 8-hour work-window peak ·{" "}
+            Peak factors measured in April 2026 · usage from the periods shown · 8-hour work-window peak ·{" "}
             {GROWTH_FACTOR}× growth headroom applied
           </p>
         </div>
@@ -295,9 +298,11 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
                 <td>{r.windowLabel}</td>
                 <td>{fmt(r.activeTokens)}</td>
                 <td>{r.cacheReads !== null ? fmt(r.cacheReads) : "—"}</td>
-                <td>{fmt(r.avgTpm)}</td>
+                <td>{r.avgTpm !== null ? fmt(r.avgTpm) : "—"}</td>
                 <td>
-                  {r.peakTpm !== null ? (
+                  {r.avgTpm === null ? (
+                    "—"
+                  ) : r.peakTpm !== null ? (
                     <strong>{fmt(r.peakTpm)}</strong>
                   ) : (
                     <span className="quota-note">avg used ×{CC_PEAK_FACTOR}</span>
@@ -314,32 +319,46 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
         Cache reads not counted against Azure AI Foundry TPM rate limits.
       </p>
 
+      {withoutPeriod.length > 0 && (
+        <p className="quota-panel__note">
+          No quota for {withoutPeriod.join(", ")}: the report period is unknown.
+        </p>
+      )}
+
       {/* ── Anthropic quota ───────────────────────────────────────────────── */}
-      <h3 className="quota-panel__section-heading">
-        Anthropic Models — Global Standard
-        <span className="quota-panel__ratio-badge">1 unit = 1,000 TPM</span>
-      </h3>
-      <QuotaTable rows={anthroRows} />
-      <p className="quota-panel__tally">
-        Total Anthropic capacity units to request:{" "}
-        <strong>{totalAnthroUnits}</strong>
-      </p>
+      {anthroRows.length > 0 && (
+        <>
+          <h3 className="quota-panel__section-heading">
+            Anthropic Models — Global Standard
+            <span className="quota-panel__ratio-badge">1 unit = 1,000 TPM</span>
+          </h3>
+          <QuotaTable rows={anthroRows} />
+          <p className="quota-panel__tally">
+            Total Anthropic capacity units to request:{" "}
+            <strong>{totalAnthroUnits}</strong>
+          </p>
+        </>
+      )}
 
       {/* ── OpenAI quota ──────────────────────────────────────────────────── */}
-      <h3 className="quota-panel__section-heading">
-        Azure OpenAI Models — Global Standard
-      </h3>
-      <QuotaTable rows={openaiRows} />
-      <p className="quota-panel__tally">
-        gpt-4o / gpt-4.1 + realtime capacity units:{" "}
-        <strong>{totalOpenaiUnitsAt1k}</strong> (at 1:1K ratio)
-        {o3miniRow && (
-          <>
-            {" "}· o3-mini: <strong>{o3miniRow.capacityUnits}</strong> unit
-            {o3miniRow.capacityUnits !== 1 ? "s" : ""} (at 1:10K ratio)
-          </>
-        )}
-      </p>
+      {openaiRows.length > 0 && (
+        <>
+          <h3 className="quota-panel__section-heading">
+            Azure OpenAI Models — Global Standard
+          </h3>
+          <QuotaTable rows={openaiRows} />
+          <p className="quota-panel__tally">
+            gpt-4o / gpt-4.1 + realtime capacity units:{" "}
+            <strong>{totalOpenaiUnitsAt1k}</strong> (at 1:1K ratio)
+            {o3miniRow && (
+              <>
+                {" "}· o3-mini: <strong>{o3miniRow.capacityUnits}</strong> unit
+                {o3miniRow.capacityUnits !== 1 ? "s" : ""} (at 1:10K ratio)
+              </>
+            )}
+          </p>
+        </>
+      )}
 
       {/* ── Region recommendations ────────────────────────────────────────── */}
       <h3 className="quota-panel__section-heading">Recommended Regions</h3>

@@ -26,9 +26,9 @@ test.describe("Azure Quota Panel", () => {
     await expect(page.getByText("Azure AI Foundry evaluation")).toBeVisible();
   });
 
-  test("EOM April 2026 basis subtitle is shown", async ({ page }) => {
+  test("subtitle says that the peak factors are from April 2026", async ({ page }) => {
     await expect(
-      page.getByText(/EOM April 2026 basis/)
+      page.getByText(/Peak factors measured in April 2026/)
     ).toBeVisible();
   });
 

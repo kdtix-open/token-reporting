@@ -14,6 +14,7 @@ import {
 import {
   type LocalSessionDistribution
 } from "../lib/localSessionDistribution";
+import { formatPeriodDays } from "../lib/reportPeriod";
 import type { ReportForensicRun } from "../lib/reportExports";
 import type { ProviderReportSummary } from "../lib/types";
 
@@ -278,7 +279,7 @@ export function LocalModelMigrationPanel({
         Local model migration sizing
       </h2>
       <p className="lm-panel__subtitle">
-        {report.selectedWorkloadScope.label} · {report.windowDays}-day window ·
+        {report.selectedWorkloadScope.label} · {formatPeriodDays(report.windowDays)} ·
         model profiles sourced from{" "}
         <a href="https://huggingface.co" target="_blank" rel="noreferrer">
           HuggingFace
@@ -321,7 +322,7 @@ export function LocalModelMigrationPanel({
       {/* ── Token load breakdown ─────────────────────────────────────── */}
       <div className="lm-section">
         <h3 className="lm-section__heading">
-          Token load · {report.selectedWorkloadScope.label} ({report.windowDays}-day total)
+          Token load · {report.selectedWorkloadScope.label} ({formatPeriodDays(report.windowDays)})
         </h3>
         <div className="lm-token-grid">
           <div className="lm-metric">

@@ -6,6 +6,7 @@ import {
   type LocalModelMigrationReport,
   type LocalModelProfile,
 } from "./localModelReport";
+import { reportPeriodDays } from "./reportPeriod";
 import type { ProviderReportSummary, SpendCostSource } from "./types";
 
 export type NormalizedBillingType =
@@ -2115,9 +2116,7 @@ function providerBillingType(summary: ProviderReportSummary): NormalizedBillingT
 }
 
 function providerWindowDays(summary: ProviderReportSummary): number | null {
-  const computed = inclusiveDays(summary.reportStartDay, summary.reportEndDay);
-  if (computed !== null) return computed;
-  return finiteNumber(summary.spendProjection.windowDays);
+  return reportPeriodDays(summary.reportStartDay, summary.reportEndDay);
 }
 
 function providerInputTokens(summary: ProviderReportSummary): number {
@@ -2402,16 +2401,6 @@ function profileIdsByPhase(
   return profiles
     .filter((profile) => phases.includes(profile.phase))
     .map((profile) => profile.id);
-}
-
-function inclusiveDays(start: string | undefined, end: string | undefined): number | null {
-  if (!start || !end) return null;
-  const startMs = Date.parse(`${start}T00:00:00Z`);
-  const endMs = Date.parse(`${end}T00:00:00Z`);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
-    return null;
-  }
-  return Math.round((endMs - startMs) / 86_400_000) + 1;
 }
 
 function numberField(summary: ProviderReportSummary, key: string): number {

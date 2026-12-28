@@ -52,12 +52,7 @@ describe("App", () => {
   });
 
   it("renders the local AI infrastructure sizing section", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false
-      })
-    );
+    vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
 
     render(<App />);
 
@@ -85,12 +80,7 @@ describe("App", () => {
   });
 
   it("exports the selected infrastructure budget scope", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false
-      })
-    );
+    vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
     let capturedBlob: Blob | null = null;
     const originalCreateObjectUrl = URL.createObjectURL;
     const originalRevokeObjectUrl = URL.revokeObjectURL;
@@ -176,16 +166,11 @@ describe("App", () => {
   });
 
   it("shows report data coverage instead of a browser reload timestamp", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false
-      })
-    );
+    vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
 
     render(<App />);
 
-    expect(await screen.findByText("Report data through 2026-03-28")).toBeInTheDocument();
+    expect(await screen.findByText("Report generated 2026-06-07 17:10 UTC | data through 2026-06-07")).toBeInTheDocument();
     expect(screen.queryByText(/^Updated /i)).not.toBeInTheDocument();
   });
 
@@ -234,6 +219,9 @@ describe("App", () => {
   it("shows latest forensic consensus in the local model migration report", async () => {
     const fetchStub = vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("/data/claude-code/accumulated-metadata.json")) {
+        return Promise.resolve({ json: async () => CLAUDE_CODE_SNAPSHOT, ok: true });
+      }
       if (url.includes("/data/integration/forensic-runs.json")) {
         return Promise.resolve({
           json: async () => ({
@@ -282,12 +270,7 @@ describe("App", () => {
   });
 
   it("lets operators scope on-prem model profiles by tenant pipeline", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: false
-      })
-    );
+    vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
 
     render(<App />);
 
@@ -685,6 +668,9 @@ describe("App", () => {
   it("refresh button keeps the report freshness visible when dynamic refresh is blocked", async () => {
     const fetchStub = vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("/data/claude-code/accumulated-metadata.json")) {
+        return Promise.resolve({ json: async () => CLAUDE_CODE_SNAPSHOT, ok: true });
+      }
       if (url === sameOriginRefreshUrl) {
         return Promise.resolve({
           json: async () => ({
@@ -715,9 +701,154 @@ describe("App", () => {
         "Token Reporting provider refresh is disabled while TOKEN_REPORTING_READ_ONLY is enabled."
       )
     ).toHaveLength(2);
-    expect(await screen.findByText("Report data through 2026-03-28")).toBeInTheDocument();
+    expect(await screen.findByText("Report generated 2026-06-07 17:10 UTC | data through 2026-06-07")).toBeInTheDocument();
+  });
+
+  describe("when report data cannot be read", () => {
+    it("shows no figures at all and says so, instead of the built-in samples", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 403 }));
+
+      render(<App />);
+
+      expect(
+        await screen.findByText(/Usage figures are not available here/)
+      ).toBeInTheDocument();
+      expect(document.querySelector(".report-cards")).not.toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("$");
+      expect(document.body).not.toHaveTextContent("2026-03-28");
+      expect(screen.queryByText("Local AI Infrastructure Sizing")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Download data" })).toBeDisabled();
+    });
+
+    it("shows no sample figures while the report data is still loading", () => {
+      vi.stubGlobal("fetch", vi.fn().mockReturnValue(new Promise(() => undefined)));
+
+      render(<App />);
+
+      expect(screen.getByText(/Loading usage figures/)).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent("$");
+      expect(document.querySelector(".report-cards")).not.toBeInTheDocument();
+    });
+
+    it("leaves out only the providers whose data is missing, and names them", async () => {
+      vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
+
+      render(<App />);
+
+      const notice = await screen.findByText(/No usage figures for/);
+      expect(notice).toHaveTextContent("GitHub Copilot, Cursor, Claude, OpenAI Codex");
+      expect(notice).not.toHaveTextContent("Claude Code");
+      expect(document.querySelector(".report-cards")?.children).toHaveLength(1);
+      expect(document.body).not.toHaveTextContent("74,200");
+      expect(screen.getByRole("button", { name: "Download data" })).toBeEnabled();
+    });
+
+    it("treats data that does not fit the expected form as missing", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({ ok: true, json: async () => ({ unexpected: true }) })
+      );
+
+      render(<App />);
+
+      expect(
+        await screen.findByText(/Usage figures are not available here/)
+      ).toBeInTheDocument();
+    });
+
+    it("reads the latest file when the accumulated one is damaged", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.includes("/data/claude-code/accumulated-metadata.json")) {
+            return Promise.resolve({
+              json: async () => {
+                throw new SyntaxError("Unexpected end of JSON input");
+              },
+              ok: true
+            });
+          }
+          if (url.includes("/data/claude-code/latest-metadata.json")) {
+            return Promise.resolve({ json: async () => CLAUDE_CODE_SNAPSHOT, ok: true });
+          }
+          return Promise.resolve({ ok: false });
+        })
+      );
+
+      render(<App />);
+
+      expect(await screen.findByText(/No usage figures for/)).not.toHaveTextContent("Claude Code");
+      expect(document.querySelector(".report-cards")?.children).toHaveLength(1);
+    });
+
+    it("requests no quota for a provider whose data is missing", async () => {
+      vi.stubGlobal("fetch", stubClaudeCodeSnapshot());
+
+      render(<App />);
+
+      await screen.findByRole("heading", { name: "Quota Request Calculator" });
+      const panel = document.querySelector(".quota-panel");
+      expect(panel).toHaveTextContent("Claude Code (direct API)");
+      expect(panel).toHaveTextContent("claude-3.5-haiku");
+      expect(panel).not.toHaveTextContent("OpenAI Codex");
+      expect(panel).not.toHaveTextContent("GitHub Copilot CLI");
+      expect(panel).not.toHaveTextContent("o3-mini");
+    });
+
+    it("drops the old figures when a reload can no longer read them", async () => {
+      let readable = true;
+      const good = stubClaudeCodeSnapshot();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockImplementation((input: RequestInfo | URL) =>
+          readable ? good(input) : Promise.resolve({ ok: false, status: 403, json: async () => ({}) })
+        )
+      );
+
+      render(<App />);
+      await screen.findByText(/No usage figures for/);
+      readable = false;
+      fireEvent.click(screen.getByRole("button", { name: /Refresh Report/ }));
+
+      expect(await screen.findByText(/Usage figures are not available here/)).toBeInTheDocument();
+      expect(document.querySelector(".report-cards")).not.toBeInTheDocument();
+    });
   });
 });
+
+const CLAUDE_CODE_SNAPSHOT = {
+  dailyBuckets: [
+    {
+      cacheCreationTokens: 0,
+      cacheReadTokens: 0,
+      date: "2026-06-07",
+      inputTokens: 1_000_000,
+      models: {},
+      outputTokens: 200_000,
+      requestCount: 100,
+      webFetchRequests: 0,
+      webSearchRequests: 0
+    }
+  ],
+  generatedAt: "2026-06-07T17:10:00.000Z",
+  modelsUsed: [],
+  monthlySeatCost: 200,
+  sessionCount: 1
+};
+
+/** Only Claude Code has report data; every other read is refused. */
+function stubClaudeCodeSnapshot(
+  other: (url: string) => Promise<unknown> | undefined = () => undefined
+) {
+  return vi.fn().mockImplementation((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/data/claude-code/accumulated-metadata.json")) {
+      return Promise.resolve({ json: async () => CLAUDE_CODE_SNAPSHOT, ok: true });
+    }
+    return other(url) ?? Promise.resolve({ ok: false });
+  });
+}
 
 function readBlobText(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

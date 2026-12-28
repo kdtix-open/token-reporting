@@ -1,3 +1,4 @@
+import { formatPeriodDays } from "../lib/reportPeriod";
 import type { GitHubCopilotReportSummary } from "../providers/githubCopilot/types";
 
 interface GitHubCopilotReportCardProps {
@@ -134,8 +135,9 @@ export function GitHubCopilotReportCard({
                 models by interaction share — admin API does not expose
                 per-model token telemetry. Non-CLI features (chat, agent,
                 code-review) show "—". &nbsp;
-                ² Seat cost prorated to 28-day window and allocated by
-                interaction share across all features.
+                ² Seat cost for {formatPeriodDays(summary.spendProjection.windowDays)}, allocated by
+                interaction share across all features. It assumes today&apos;s seats and price for the
+                whole period.
               </p>
             </dd>
           </div>

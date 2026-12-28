@@ -20,4 +20,4 @@ Verify that the dashboard renders the latest GitHub Copilot 28-day users report 
 
 ## Expected result
 
-The page displays a GitHub Copilot report card with the correct organization, 28-day date window, and signed download count derived from the latest metadata snapshot.
+The page displays a GitHub Copilot report card with the correct organization, the days that the report covers, and signed download count derived from the latest metadata snapshot.

@@ -83,7 +83,8 @@ over a projection fallback. Otherwise it retains the labeled period estimate,
 not a forecast or invoice total. Missing GitHub seat estimates and empty
 projection windows remain unknown instead of looking free. USD-budget admission
 requires actual cost, not an estimate. Cost-feed scope/window can differ from
-usage-feed boundaries; complete reconciliation is not asserted.
+usage-feed boundaries; complete reconciliation is not asserted. When the cost covers
+a different number of days, `coverage.notes` says how many.
 Token-price estimates also require known additive inputs. Missing native cost
 amounts cannot become actual zero through schema defaults.
 Codex/Claude cost rows also require an explicit USD currency (case-insensitive).

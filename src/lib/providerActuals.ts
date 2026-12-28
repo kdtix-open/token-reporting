@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { providerRegistry, type ProviderAdapter } from "../providers/registry";
+import { formatPeriodDays, reportPeriodDays } from "./reportPeriod";
 import type { ProviderReportSummary, SpendCostSource } from "./types";
 
 /** Where a validated summary came from; unknown includes unproven injected summaries. */
@@ -254,9 +255,11 @@ function costObservation(summary: ProviderActualsSummary, seed: boolean) {
   const costInputsKnown = basis !== "estimated" || tokenTotals(summary, false).tokenComponentsComplete;
   const missingSeatEstimate = summary.providerId === "github-copilot"
     && usageNumber(record(summary)?.estimatedMonthlyCostUsd) === null;
-  const windowDays = usageNumber(summary.spendProjection.windowDays);
+  // windowDays is also 0 when costs are known but their period is not.
+  const hasCosts = summary.spendProjection.windowDays > 0
+    || summary.spendProjection.dailyBreakdown.length > 0;
   const projectionAvailable = !missingSeatEstimate && !missingMetric(summary, "totalCostUsd")
-    && costInputsKnown && windowDays !== null && windowDays > 0;
+    && costInputsKnown && hasCosts;
   const amount = basis === "actual" ? finiteNumber(summary.spendProjection.totalUsd)
     : usageNumber(summary.spendProjection.totalUsd);
   return { costSource: basis, totalCostUsd: projectionAvailable ? amount : null };
@@ -284,12 +287,16 @@ export function buildProviderActualsUsage(summary: ProviderActualsSummary, obser
   const observedMetricValue = seed || missingMetric(summary, "observedMetricValue")
     ? null : usageNumber(summary.comparisonMetric.value);
   const cost = costObservation(summary, seed);
+  const window = reportWindow(summary, seed);
+  const costDays = summary.spendProjection.windowDays;
+  const otherCostPeriod = cost.totalCostUsd !== null && costDays > 0 && window.reportStartDay !== null
+    && costDays !== reportPeriodDays(window.reportStartDay, window.reportEndDay);
   const requestsCount = seed ? null : summaryUsageNumber(summary, "requestCount")
     ?? summaryUsageNumber(summary, "requestsCount")
     ?? (summary.comparisonMetric.unit === "requests" ? observedMetricValue : null);
   return {
     providerId: summary.providerId, providerLabel: summary.providerLabel,
-    ...reportWindow(summary, seed),
+    ...window,
     origin: source.origin, snapshotId: seed ? null : source.snapshotId,
     snapshotGeneratedAt, observedAt: observedAt.toISOString(),
     lastFetchedAt: seed ? null : timestamp(source.fetchedAt, observedAt),
@@ -299,7 +306,10 @@ export function buildProviderActualsUsage(summary: ProviderActualsSummary, obser
     units: { tokens: "tokens", requests: "requests", cost: "USD" },
     coverage: { status: "unknown" as const, notes: [
       "Snapshot boundaries and timestamps do not prove complete daily or account coverage.",
-      "Provider channels may overlap; these responses are not additive across providers."
+      "Provider channels may overlap; these responses are not additive across providers.",
+      ...(otherCostPeriod
+        ? [`totalCostUsd covers ${formatPeriodDays(costDays)}, not the days from reportStartDay to reportEndDay.`]
+        : [])
     ] },
     totals: { ...tokenTotals(summary, seed), requestsCount,
       observedMetricUnit: summary.comparisonMetric.unit, observedMetricValue,

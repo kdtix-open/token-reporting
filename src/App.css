@@ -198,6 +198,10 @@
   font-weight: 500;
 }
 
+.spend-table__period {
+  white-space: nowrap;
+}
+
 .spend-table__total td {
   border-top: 2px solid #e2e8f0;
   border-bottom: none;
@@ -1110,6 +1114,15 @@
 .hero__refresh-btn:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.missing-data-notice {
+  margin: 1.5rem 0;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid #d97706;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  color: #78350f;
 }
 
 .hero__refresh-meta {
