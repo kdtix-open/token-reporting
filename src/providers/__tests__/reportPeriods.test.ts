@@ -12,7 +12,7 @@ const LAST = "2026-04-10";
 const DAY_AFTER = "2026-04-11";
 const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
 
-function copilot(start: string, end: string) {
+function copilot(start: string, end: string, recordDays?: string[]) {
   return createGitHubCopilotReportSummary({
     organization: "example-org",
     report: {
@@ -20,6 +20,7 @@ function copilot(start: string, end: string) {
       report_start_day: start,
       report_end_day: end,
       billing_seats: { total_seats: 10, plan: "business" },
+      ...(recordDays ? { usage_records: recordDays.map((day) => ({ day })) } : {}),
       usage_summary: {
         totalInteractions: 4,
         totalCodeGenerations: 0,
@@ -74,6 +75,21 @@ describe("each provider reports its own true period", () => {
     expect(summary.perModelBreakdown.map((row) => row.costUsd)).toEqual([475, 158.33]);
   });
 
+  it("GitHub Copilot: usage starts at the first record, seat cost at the start of the report", () => {
+    const summary = copilot(START, LAST, ["2026-03-15", "2026-03-12", "2026-04-02"]);
+
+    expect(summary.reportStartDay).toBe("2026-03-12");
+    expect(summary.reportEndDay).toBe(LAST);
+    expect(summary.reportAgeLabel).toBe("30-day window");
+    expect(summary.spendProjection.windowDays).toBe(100);
+    expect(summary.spendProjection.totalUsd).toBeCloseTo((190 * 100) / 30);
+    expect(summary.perModelBreakdown.map((row) => row.costUsd)).toEqual([475, 158.33]);
+  });
+
+  it("GitHub Copilot: without records the stated period stays", () => {
+    expect(copilot(START, LAST, []).reportStartDay).toBe(START);
+  });
+
   it("GitHub Copilot: no prorated cost when the period is unknown", () => {
     const summary = copilot(LAST, START);
 
@@ -84,7 +100,7 @@ describe("each provider reports its own true period", () => {
 
   it("Cursor: days without a charge count in the average", () => {
     const summary = createCursorReportSummary({
-      daily: { data: [], period: { startDate: ms(START), endDate: ms(LAST) } },
+      daily: { data: [], period: { startDate: ms(START), endDate: ms(DAY_AFTER) } },
       events: {
         usageEvents: [
           { timestamp: String(ms("2026-02-01")), chargedCents: 1_500, requestsCosts: 0 },
@@ -97,6 +113,23 @@ describe("each provider reports its own true period", () => {
     expect(summary.spendProjection.windowDays).toBe(100);
     expect(summary.spendProjection.totalUsd).toBeCloseTo(20);
     expect(summary.spendProjection.dailyAvgUsd).toBeCloseTo(0.2);
+  });
+
+  it("Cursor: the period ends at midnight, so the day after is not part of it", () => {
+    const row = (day: string) => ({
+      day, userId: "user-a", cmdkUsages: 0, composerRequests: 0, chatRequests: 0,
+      agentRequests: 0, usageBasedReqs: 0
+    });
+    const summary = createCursorReportSummary({
+      // The feed also returns an empty row for the day that begins at the end of the period.
+      data: ["2026-04-09", LAST, DAY_AFTER].map(row),
+      period: { startDate: ms("2026-04-09"), endDate: ms(DAY_AFTER) }
+    } as unknown as Parameters<typeof createCursorReportSummary>[0]);
+
+    expect(summary.reportEndDay).toBe(LAST);
+    expect(summary.reportAgeLabel).toBe("2-day window");
+    expect(summary.spendProjection.windowDays).toBe(2);
+    expect(summary.spendProjection.totalUsd).toBeCloseTo((2 * 20) / 30);
   });
 
   it("Claude: the last bucket ends at midnight, so the day after is not part of the period", () => {

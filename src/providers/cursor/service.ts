@@ -1,5 +1,5 @@
 import { buildSpendProjection } from "../../lib/projections";
-import { reportPeriodLabel } from "../../lib/reportPeriod";
+import { lastCoveredDay, reportPeriodLabel } from "../../lib/reportPeriod";
 import type {
   CursorDailyUsageResponse,
   CursorFilteredUsageEventsResponse,
@@ -37,6 +37,9 @@ export function createCursorReportSummary(
       : { daily: reportOrInput as CursorDailyUsageResponse };
 
   const { daily, spend, events } = input;
+  const reportStartDay = epochMsToIsoDay(daily.period.startDate);
+  // The end is exclusive, usually the midnight that begins the day of the fetch.
+  const reportEndDay = lastCoveredDay(daily.period.endDate);
 
   // ── Legacy daily-usage aggregation (preserved) ─────────────────────────────
   let totalCmdkUsages = 0;
@@ -56,6 +59,11 @@ export function createCursorReportSummary(
     totalUsageBasedReqs += item.usageBasedReqs;
 
     uniqueUsers.add(item.userId);
+
+    // The feed also returns an empty row for the day that begins at the end of the period.
+    const requests = item.cmdkUsages + item.composerRequests + item.chatRequests
+      + item.agentRequests + item.usageBasedReqs;
+    if (item.day > reportEndDay && requests === 0) continue;
 
     const existing = perDay.get(item.day) ?? { users: new Set<string>(), usageBasedReqs: 0 };
     existing.users.add(item.userId);
@@ -209,8 +217,6 @@ export function createCursorReportSummary(
       "Active users × $20/seat/mo (Business plan assumed); usage-based @ $0.04/req";
   }
 
-  const reportStartDay = epochMsToIsoDay(daily.period.startDate);
-  const reportEndDay = epochMsToIsoDay(daily.period.endDate);
   const spendProjection = buildSpendProjection(dailyBreakdown, costSource, costNote, {
     start: reportStartDay,
     end: reportEndDay

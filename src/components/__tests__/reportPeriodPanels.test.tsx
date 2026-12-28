@@ -75,6 +75,14 @@ describe("AzureQuotaPanel", () => {
     expect(cells(rowOf("claude-3.7-sonnet")).slice(2, 5)).toEqual(["100", "200", "5,000"]);
   });
 
+  it("says which part is from April 2026 and which is not", () => {
+    const { container } = render(<AzureQuotaPanel summaries={[copilot("2026-01-01", "2026-04-10")]} />);
+    expect(container).toHaveTextContent(
+      "Peak factors measured in April 2026 · usage from the periods shown"
+    );
+    expect(container).not.toHaveTextContent("EOM April 2026 basis");
+  });
+
   it("takes the Claude Code days from the dates, not from the label", () => {
     render(<AzureQuotaPanel summaries={[claudeCode("2026-03-01", "2026-03-10")]} />);
     expect(cells(rowOf("Claude Code (direct API)")).slice(2, 6)).toEqual([
@@ -108,6 +116,12 @@ describe("SpendProjectionPanel", () => {
     );
 
     expect(container).not.toHaveTextContent("28");
+    expect(container).toHaveTextContent(
+      "flat = average over the whole period × 30 or × 365, not a forecast"
+    );
+    expect(container).toHaveTextContent(
+      "Seat costs assume today's seats and price for the whole period."
+    );
     expect(screen.getByRole("columnheader", { name: "Period" })).toBeInTheDocument();
     expect(cells(rowOf("GitHub Copilot")).slice(1, 4)).toEqual(["100 days", "$100.00", "$1.00"]);
     expect(cells(rowOf("OpenAI Codex")).slice(1, 4)).toEqual(["10 days", "$100.00", "$10.00"]);
@@ -157,7 +171,26 @@ describe("report cards", () => {
       ]
     });
     const { container } = render(<GitHubCopilotReportCard summary={card as never} />);
-    expect(container).toHaveTextContent("Seat cost prorated to the 100-day window and allocated");
+    expect(container).toHaveTextContent(
+      "Seat cost for 100 days, allocated by interaction share across all features. " +
+        "It assumes today's seats and price for the whole period."
+    );
+  });
+
+  it("names the seat-cost period beside a shorter usage period", () => {
+    const card = summary("github-copilot", "GitHub Copilot", "2026-03-12", "2026-04-10", {
+      totalInteractions: null, cliInputTokens: null, cliModelsUsed: [],
+      reportAgeLabel: "30-day window",
+      spendProjection: buildSpendProjection([{ date: "2026-01-01", costUsd: 100 }], "seat_based", undefined, {
+        start: "2026-01-01", end: "2026-04-10"
+      }),
+      perModelBreakdown: [
+        { model: "model-a", features: [], interactionCount: 1, costUsd: 5, tokensUnavailable: true }
+      ]
+    });
+    const { container } = render(<GitHubCopilotReportCard summary={card as never} />);
+    expect(container).toHaveTextContent("30-day window");
+    expect(container).toHaveTextContent("Seat cost for 100 days");
   });
 
   it("names the days of the charged Cursor cost", () => {
@@ -185,6 +218,12 @@ describe("planning figures", () => {
     expect(normalizeProviderUsage([long, short, unknown]).map((usage) => usage.windowDays)).toEqual([
       100, 10, null
     ]);
+  });
+
+  it("the download names the days of every cost", () => {
+    const { payload } = createReportExport({ summaries: [long, unknown] }, "json");
+    const report = JSON.parse(payload as string).report;
+    expect(report.spendProjections.map((row: Fields) => row.periodDays)).toEqual([100, null]);
   });
 
   it("the local model report does not assume 28 days when no period is known", () => {

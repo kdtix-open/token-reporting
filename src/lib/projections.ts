@@ -109,12 +109,17 @@ export function buildSpendProjection(
   let trendedMonthlyUsd: number | null = null;
   let trendedAnnualUsd: number | null = null;
 
-  if (windowDays >= MIN_DATA_POINTS_FOR_TREND) {
-    const half = Math.floor(windowDays / 2);
+  // Days before the first cost say nothing about the direction; counted as zero
+  // they would turn every trend into "ramp". The average keeps them.
+  const firstCostDay = costs.findIndex((cost) => cost !== 0);
+  const trendCosts = firstCostDay > 0 ? costs.slice(firstCostDay) : costs;
+
+  if (trendCosts.length >= MIN_DATA_POINTS_FOR_TREND) {
+    const half = Math.floor(trendCosts.length / 2);
     const firstHalfAvg =
-      costs.slice(0, half).reduce((s, c) => s + c, 0) / half;
+      trendCosts.slice(0, half).reduce((s, c) => s + c, 0) / half;
     const secondHalfAvg =
-      costs.slice(windowDays - half).reduce((s, c) => s + c, 0) / half;
+      trendCosts.slice(trendCosts.length - half).reduce((s, c) => s + c, 0) / half;
 
     if (firstHalfAvg === 0 && secondHalfAvg === 0) {
       trend = "flat";
@@ -127,9 +132,9 @@ export function buildSpendProjection(
     }
 
     if (trend === "ramp" || trend === "decline") {
-      const slope = linearRegressionSlope(costs);
-      const futureMonthlyAvg = trendedAvgOverFutureDays(costs, slope, 30);
-      const futureAnnualAvg = trendedAvgOverFutureDays(costs, slope, 365);
+      const slope = linearRegressionSlope(trendCosts);
+      const futureMonthlyAvg = trendedAvgOverFutureDays(trendCosts, slope, 30);
+      const futureAnnualAvg = trendedAvgOverFutureDays(trendCosts, slope, 365);
       trendedMonthlyUsd = futureMonthlyAvg * 30;
       trendedAnnualUsd = futureAnnualAvg * 365;
     }

@@ -322,6 +322,8 @@ interface ReportExportBreakdowns {
     costSource: string;
     dailyAvgUsd: number | null;
     monthlyFlatUsd: number | null;
+    /** Days that the costs cover; they may differ from the days of the usage. */
+    periodDays: number | null;
     providerId: string;
     providerName: string;
     totalUsd: number;
@@ -410,6 +412,7 @@ function buildReportExportBreakdowns(
       costSource: summary.spendProjection.costSource,
       dailyAvgUsd: roundOptionalMoney(summary.spendProjection.dailyAvgUsd),
       monthlyFlatUsd: roundOptionalMoney(summary.spendProjection.projectedMonthlyUsd),
+      periodDays: summary.spendProjection.windowDays || null,
       providerId: summary.providerId,
       providerName: summary.providerLabel,
       totalUsd: roundMoney(summary.spendProjection.totalUsd),
@@ -1054,6 +1057,7 @@ function createYaml(rows: ReportExportRow[], report?: ReportExportBreakdowns): s
     for (const projection of report.spendProjections) {
       lines.push(`    - providerId: ${yamlValue(projection.providerId)}`);
       lines.push(`      providerName: ${yamlValue(projection.providerName)}`);
+      lines.push(`      periodDays: ${projection.periodDays}`);
       lines.push(`      totalUsd: ${projection.totalUsd}`);
       lines.push(`      monthlyFlatUsd: ${projection.monthlyFlatUsd}`);
       lines.push(`      annualFlatUsd: ${projection.annualFlatUsd}`);
@@ -1429,7 +1433,9 @@ function buildTextReportLines(report: ReportExportBreakdowns): string[] {
     "Spend projections",
     ...report.spendProjections.map(
       (projection) =>
-        `${projection.providerName}: ${formatCurrency(projection.totalUsd)} total, ${formatAverage(
+        `${projection.providerName}: ${formatCurrency(projection.totalUsd)} total (${formatPeriodDays(
+          projection.periodDays
+        )}), ${formatAverage(
           projection.dailyAvgUsd
         )}/day, ${formatAverage(projection.monthlyFlatUsd)}/month flat, ${formatAverage(
           projection.annualFlatUsd
@@ -2349,6 +2355,7 @@ function reportBreakdownRows(report: ReportExportBreakdowns): ReportBreakdownSql
     pushBreakdownRows(rows, "spend_projections", projection.providerId, {
       annual_flat_usd: projection.annualFlatUsd,
       monthly_flat_usd: projection.monthlyFlatUsd,
+      period_days: projection.periodDays,
       total_usd: projection.totalUsd,
       trend: projection.trend
     });

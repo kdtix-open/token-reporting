@@ -144,4 +144,40 @@ describe("buildSpendProjection", () => {
     expect(proj.windowDays).toBe(0);
     expect(proj.dailyBreakdown).toEqual([]);
   });
+
+  describe("idle days before the first cost", () => {
+    const day = (i: number) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10);
+    /** `idle` days without a cost, then one falling cost per day. */
+    const after = (idle: number, count: number) =>
+      buildSpendProjection(
+        Array.from({ length: count }, (_, i) => ({ date: day(idle + i), costUsd: 200 - i })),
+        "actual",
+        undefined,
+        { start: day(0), end: day(idle + count - 1) }
+      );
+
+    it("do not change the trend", () => {
+      const alone = after(0, 140);
+      const late = after(300, 140);
+
+      expect(alone.trend).toBe("decline");
+      expect(late.trend).toBe("decline");
+      expect(late.trendedMonthlyUsd).toBeCloseTo(alone.trendedMonthlyUsd!);
+      expect(late.trendedAnnualUsd).toBeCloseTo(alone.trendedAnnualUsd!);
+    });
+
+    it("still count in the average", () => {
+      const late = after(300, 140);
+      expect(late.windowDays).toBe(440);
+      expect(late.dailyAvgUsd).toBeCloseTo(late.totalUsd / 440);
+    });
+
+    it("do not make up for too few days with a cost", () => {
+      const late = after(300, 6);
+      expect(late.trend).toBe("insufficient_data");
+      expect(late.trendedMonthlyUsd).toBeNull();
+      expect(late.trendedAnnualUsd).toBeNull();
+      expect(after(300, 7).trend).not.toBe("insufficient_data");
+    });
+  });
 });

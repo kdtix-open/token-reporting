@@ -4,7 +4,7 @@ import type { ClaudeCodeReportSummary } from "../providers/claudeCode/types";
 import type { CodexReportSummary } from "../providers/codex/types";
 import type { GitHubCopilotReportSummary } from "../providers/githubCopilot/types";
 
-// Peak-to-average ratios observed in EOM April 2026 data
+// Peak-to-average ratios measured at the end of April 2026
 const CC_PEAK_FACTOR = 4.7;
 const CX_PEAK_FACTOR = 4.1;
 const GROWTH_FACTOR = 2.0;
@@ -261,7 +261,7 @@ export function AzureQuotaPanel({ summaries }: AzureQuotaPanelProps) {
             Quota Request Calculator
           </h2>
           <p className="quota-panel__subtitle">
-            EOM April 2026 basis · 8-hour work-window peak ·{" "}
+            Peak factors measured in April 2026 · usage from the periods shown · 8-hour work-window peak ·{" "}
             {GROWTH_FACTOR}× growth headroom applied
           </p>
         </div>

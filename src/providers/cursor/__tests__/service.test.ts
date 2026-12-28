@@ -157,7 +157,7 @@ describe("createCursorReportSummary", () => {
     expect(summary.totalChatRequests).toBe(280);
     expect(summary.totalAgentRequests).toBe(40);
     expect(summary.totalUsageBasedReqs).toBe(15);
-    expect(summary.reportAgeLabel).toBe("29-day window");
+    expect(summary.reportAgeLabel).toBe("28-day window");
     expect(summary.comparisonMetric).toEqual({ value: 530, label: "requests", unit: "requests" });
     // Legacy input → enriched fields default to nulls / zeros.
     expect(summary.actualCostUsd).toBeNull();

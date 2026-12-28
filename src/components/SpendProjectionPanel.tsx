@@ -64,7 +64,9 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
         Spend projections
       </h2>
       <p className="spend-panel__subtitle">
-        Each total covers the provider&apos;s own period · flat = daily avg extrapolated · trended = OLS slope applied
+        Each total covers the provider&apos;s own period · flat = average over the whole period × 30 or
+        × 365, not a forecast · trended = OLS slope applied from the first day with a cost.{" "}
+        Seat costs assume today&apos;s seats and price for the whole period.
       </p>
       <div className="spend-table-wrapper">
         <table className="spend-table">

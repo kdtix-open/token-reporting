@@ -379,6 +379,19 @@ describe("providerActuals", () => {
       .rejects.toThrow("Data root must not be empty");
   });
 
+  it("Usage_CostOverOtherDays_SaysSoInTheCoverageNotes", () => {
+    const notes = (windowDays: number) => {
+      const usage = summary();
+      usage.spendProjection.windowDays = windowDays;
+      return buildProviderActualsUsage(usage, new Date(observedAt)).coverage.notes;
+    };
+    // The report covers 1 to 8 June, which is 8 days.
+    expect(notes(8)).toHaveLength(2);
+    expect(notes(30)[2]).toBe(
+      "totalCostUsd covers 30 days, not the days from reportStartDay to reportEndDay."
+    );
+  });
+
   it("Usage_MissingComponents_PreservesUnknownInsteadOfZero", async () => {
     expect(await usageFor(summary({ comparisonMetric: { value: null, unit: "tokens", label: "tokens" } })))
       .toMatchObject({ origin: "unknown", lastFetchedAt: null, observedAt,

@@ -22,8 +22,18 @@ interface CreateSummaryArgs {
     report_end_day: string;
     generatedAt?: string;
     usage_summary?: GitHubCopilotUsageSummary;
+    usage_records?: { day: string }[];
     billing_seats?: { total_seats: number; plan: "business" | "enterprise" };
   };
+}
+
+/**
+ * Accumulated reports keep the earliest start day ever stated, but their totals
+ * are summed from the records, which may begin later.
+ */
+function usageStartDay(report: CreateSummaryArgs["report"]): string {
+  const days = (report.usage_records ?? []).map((record) => record.day).sort();
+  return days[0] ?? report.report_start_day;
 }
 
 export function createGitHubCopilotReportSummary({
@@ -38,6 +48,7 @@ export function createGitHubCopilotReportSummary({
 
   // Seat cost is flat: same each day of the month
   const dailyCost = estimatedMonthlyCostUsd !== null ? estimatedMonthlyCostUsd / 30 : 0;
+  // Seats are paid for every day of the report, also before the first usage record.
   const period = { start: report.report_start_day, end: report.report_end_day };
   const dailyBreakdown = reportPeriodDates(period.start, period.end).map((date) => ({
     date,
@@ -52,6 +63,7 @@ export function createGitHubCopilotReportSummary({
   );
 
   const usage = report.usage_summary;
+  const reportStartDay = usageStartDay(report);
   const cliInputTokens = usage?.totalCliInputTokens ?? null;
   const cliOutputTokens = usage?.totalCliOutputTokens ?? null;
   const cliRequestCount = usage?.totalCliRequests ? usage.totalCliRequests : null;
@@ -71,11 +83,11 @@ export function createGitHubCopilotReportSummary({
     providerId: "github-copilot",
     providerLabel: "GitHub Copilot",
     organization,
-    reportStartDay: report.report_start_day,
+    reportStartDay,
     reportEndDay: report.report_end_day,
     snapshotGeneratedAt: report.generatedAt,
     downloadCount: report.download_link_count ?? report.download_links.length,
-    reportAgeLabel: reportPeriodLabel(report.report_start_day, report.report_end_day),
+    reportAgeLabel: reportPeriodLabel(reportStartDay, report.report_end_day),
     comparisonMetric: {
       value: usage?.totalInteractions ?? null,
       label: "interactions",
