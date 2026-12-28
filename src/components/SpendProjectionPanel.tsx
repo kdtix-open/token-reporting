@@ -51,12 +51,6 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
   const totalAnnual = rows.every((r) => r.projection.projectedAnnualUsd !== null)
     ? rows.reduce((acc, r) => acc + (r.projection.projectedAnnualUsd ?? 0), 0)
     : null;
-  const totalTrendedMonthly = rows.every((r) => r.projection.trendedMonthlyUsd !== null)
-    ? rows.reduce((acc, r) => acc + (r.projection.trendedMonthlyUsd ?? 0), 0)
-    : null;
-  const totalTrendedAnnual = rows.every((r) => r.projection.trendedAnnualUsd !== null)
-    ? rows.reduce((acc, r) => acc + (r.projection.trendedAnnualUsd ?? 0), 0)
-    : null;
 
   return (
     <section className="spend-panel" aria-labelledby="spend-panel-title">
@@ -65,7 +59,7 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
       </h2>
       <p className="spend-panel__subtitle">
         Each total covers the provider&apos;s own period · flat = average over the whole period × 30 or
-        × 365, not a forecast · trended = OLS slope applied from the first day with a cost.{" "}
+        × 365, not a forecast · arrow = direction of the cost since the first day with a cost.{" "}
         Seat costs assume today&apos;s seats and price for the whole period.
       </p>
       <div className="spend-table-wrapper">
@@ -78,8 +72,6 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
               <th>Daily avg</th>
               <th>Monthly (flat)</th>
               <th>Annual (flat)</th>
-              <th>Monthly (trended)</th>
-              <th>Annual (trended)</th>
               <th>Source</th>
               <th>Trend</th>
             </tr>
@@ -99,8 +91,6 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
                 <td>{fmt(projection.dailyAvgUsd)}</td>
                 <td>{fmt(projection.projectedMonthlyUsd)}</td>
                 <td>{fmt(projection.projectedAnnualUsd)}</td>
-                <td>{fmt(projection.trendedMonthlyUsd)}</td>
-                <td>{fmt(projection.trendedAnnualUsd)}</td>
                 <td>
                   <span className={`spend-badge spend-badge--${projection.costSource}`}>
                     {COST_SOURCE_BADGE[projection.costSource] ?? projection.costSource}
@@ -123,8 +113,6 @@ export function SpendProjectionPanel({ summaries }: SpendProjectionPanelProps) {
               <td />
               <td>{fmt(totalMonthly)}</td>
               <td>{fmt(totalAnnual)}</td>
-              <td>{fmt(totalTrendedMonthly)}</td>
-              <td>{fmt(totalTrendedAnnual)}</td>
               <td />
               <td />
             </tr>

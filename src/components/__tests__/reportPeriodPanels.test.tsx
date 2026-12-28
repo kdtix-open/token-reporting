@@ -107,6 +107,16 @@ describe("AzureQuotaPanel", () => {
   });
 });
 
+/** 10, 12, … 28 dollars: a line continued for 30 days would give $1,770. */
+const rising = summary("codex", "OpenAI Codex", "2026-03-01", "2026-03-10", {
+  spendProjection: buildSpendProjection(
+    Array.from({ length: 10 }, (_, i) => ({
+      date: `2026-03-${String(i + 1).padStart(2, "0")}`, costUsd: 10 + 2 * i
+    })),
+    "actual"
+  )
+});
+
 describe("SpendProjectionPanel", () => {
   it("puts the own period beside every total", () => {
     const { container } = render(
@@ -127,6 +137,20 @@ describe("SpendProjectionPanel", () => {
     expect(cells(rowOf("OpenAI Codex")).slice(1, 4)).toEqual(["10 days", "$100.00", "$10.00"]);
     const columns = screen.getAllByRole("columnheader").length;
     expect(within(totalRow()).getAllByRole("cell")).toHaveLength(columns);
+  });
+
+  it("shows the direction but no amount from a continued line", () => {
+    const { container } = render(<SpendProjectionPanel summaries={[rising]} />);
+
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Provider", "Period", "Total", "Daily avg", "Monthly (flat)", "Annual (flat)", "Source", "Trend"
+    ]);
+    expect(cells(rowOf("OpenAI Codex"))).toEqual([
+      "OpenAI Codex", "10 days", "$190.00", "$19.00", "$570.00", "$6,935.00", "Actual", "↑"
+    ]);
+    expect(cells(totalRow())).toEqual(["Total", "", "", "", "$570.00", "$6,935.00", "", ""]);
+    expect(container).not.toHaveTextContent(/trended|slope/i);
+    expect(container).toHaveTextContent("arrow = direction of the cost since the first day with a cost");
   });
 
   it("keeps the total but shows no average for an unknown period", () => {
@@ -224,6 +248,28 @@ describe("planning figures", () => {
     const { payload } = createReportExport({ summaries: [long, unknown] }, "json");
     const report = JSON.parse(payload as string).report;
     expect(report.spendProjections.map((row: Fields) => row.periodDays)).toEqual([100, null]);
+  });
+
+  it.each(["pdf", "docx", "xlsx", "csv"] as const)(
+    "the readable %s download has the flat but no trended amounts",
+    (format) => {
+      const { payload } = createReportExport({ summaries: [rising] }, format);
+      const text = typeof payload === "string" ? payload : new TextDecoder("latin1").decode(payload);
+      expect(text).toMatch(/month flat|monthly_flat_usd/);
+      expect(text).not.toMatch(/trended|1,?770/i);
+    }
+  );
+
+  it("the JSON download keeps the trended amounts and says that they are no forecast", () => {
+    const { payload } = createReportExport({ summaries: [rising] }, "json");
+    const { report } = JSON.parse(payload as string);
+    expect(report.spendProjections[0]).toMatchObject({
+      trendedMonthlyUsd: 1770, trendedAnnualUsd: 143810
+    });
+    expect(report.spendProjectionsNote).toBe(
+      "trendedMonthlyUsd and trendedAnnualUsd continue a straight line for 30 and 365 days. " +
+        "They are not a forecast."
+    );
   });
 
   it("the local model report does not assume 28 days when no period is known", () => {

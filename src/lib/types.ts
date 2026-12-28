@@ -27,9 +27,12 @@ export interface SpendProjection {
   projectedMonthlyUsd: number | null;
   /** Flat projection: dailyAvgUsd × 365; null when the period is unknown. */
   projectedAnnualUsd: number | null;
-  /** Trend-extrapolated 30-day projection; null when trend is not "ramp" or "decline". */
+  /**
+   * The fitted line continued for 30 days; null when trend is not "ramp" or "decline".
+   * Not a forecast, so neither the page nor the readable downloads show it.
+   */
   trendedMonthlyUsd: number | null;
-  /** Trend-extrapolated 365-day projection; null when trend is not "ramp" or "decline". */
+  /** The same line continued for 365 days; not a forecast either. */
   trendedAnnualUsd: number | null;
   trend: SpendTrend;
   costSource: SpendCostSource;

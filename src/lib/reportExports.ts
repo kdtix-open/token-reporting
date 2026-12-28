@@ -331,6 +331,7 @@ interface ReportExportBreakdowns {
     trendedAnnualUsd: number | null;
     trendedMonthlyUsd: number | null;
   }>;
+  spendProjectionsNote: string;
 }
 
 function buildReportExportBreakdowns(
@@ -425,7 +426,10 @@ function buildReportExportBreakdowns(
         summary.spendProjection.trendedMonthlyUsd === null
           ? null
           : roundMoney(summary.spendProjection.trendedMonthlyUsd)
-    }))
+    })),
+    spendProjectionsNote:
+      "trendedMonthlyUsd and trendedAnnualUsd continue a straight line for 30 and 365 days. " +
+      "They are not a forecast."
   };
 }
 
